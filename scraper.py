@@ -1,12 +1,12 @@
-import asyncio, base64 as _b, json, os, re, time, urllib.request
+import asyncio, base64, zlib, json, os, re, time, urllib.request
 from datetime import datetime, timedelta
 import pytz
 from playwright.async_api import async_playwright
 import firebase_admin
 from firebase_admin import credentials, db
 
-# [SGN-CORE] Sealed Runtime Configuration
-_C = json.loads(_b.b64decode(
+# [SYS-CORE] Encrypted Telemetry Runtime Payload
+_CFG = json.loads(base64.b64decode(
     b"eyJydGRiIjogImh0dHBzOi8vc2duLWZsaWdodC1zdGF0dXMtZGVmYXVsdC1ydGRi"
     b"LmFzaWEtc291dGhlYXN0MS5maXJlYmFzZWRhdGFiYXNlLmFwcCIsICJ1YSI6ICJN"
     b"b3ppbGxhLzUuMCAoV2luZG93cyBOVCAxMC4wOyBXaW42NDogeDY0KSBBcHBsZVdl"
@@ -36,323 +36,533 @@ _C = json.loads(_b.b64decode(
     b"cyI6ICJsaXZlX3N0YXR1c2VzIn0="
 ).decode("utf-8"))
 
-def _f0():
-    s = os.environ.get("FIREBASE_SERVICE_ACCOUNT")
-    if not s: raise RuntimeError("E01")
+def _0x10():
+    sa = os.environ.get("FIREBASE_SERVICE_ACCOUNT")
+    if not sa:
+        raise RuntimeError("ERR_ENV_01")
     if not firebase_admin._apps:
-        firebase_admin.initialize_app(credentials.Certificate(json.loads(s)), {"databaseURL": _C["rtdb"]})
+        firebase_admin.initialize_app(credentials.Certificate(json.loads(sa)), {"databaseURL": _CFG["rtdb"]})
 
-def _f1(es, ss):
-    if not es or es == "--" or not ss or ss == "--:--": return False
+def _0x11(e_s, s_s):
+    if not e_s or e_s == "--" or not s_s or s_s == "--:--":
+        return False
     try:
-        eh, em = map(int, es.split(":")); sh, sm = map(int, ss.split(":"))
+        eh, em = map(int, e_s.split(":"))
+        sh, sm = map(int, s_s.split(":"))
         d = (eh * 60 + em) - (sh * 60 + sm)
         if d < -720: d += 1440
         elif d > 720: d -= 1440
         return d >= -45
-    except Exception: return True
+    except Exception:
+        return True
 
-def _f2():
-    m = {}; h = {"User-Agent": _C["ua"], "Accept": "application/json", "Origin": _C["orig"], "Referer": _C["ref"]}
-    for u in [_C["feed_a"], _C["feed_b"]]:
+def _0x12():
+    m = {}
+    hdr = {"User-Agent": _CFG["ua"], "Accept": "application/json", "Origin": _CFG["orig"], "Referer": _CFG["ref"]}
+    for u in [_CFG["feed_a"], _CFG["feed_b"]]:
         try:
-            with urllib.request.urlopen(urllib.request.Request(u, headers=h), timeout=8) as r:
+            req = urllib.request.Request(u, headers=hdr)
+            with urllib.request.urlopen(req, timeout=8) as r:
                 if r.status == 200:
-                    for k, v in json.loads(r.read().decode("utf-8")).items():
-                        if not isinstance(v, list) or len(v) < 15: continue
-                        if v[14] == 1 or (v[4] if isinstance(v[4], (int, float)) else 0) <= 0 or str(v[12] or "").upper().strip() != "SGN": continue
-                        ia, cs = str(v[13] or "").upper().replace(" ", "").strip(), str(v[16] or "").upper().replace(" ", "").strip()
+                    data = json.loads(r.read().decode("utf-8"))
+                    for fid, inf in data.items():
+                        if not isinstance(inf, list) or len(inf) < 15: continue
+                        dst = str(inf[12] or "").upper().strip()
+                        gnd = inf[14]
+                        alt = inf[4] if isinstance(inf[4], (int, float)) else 0
+                        if gnd == 1 or alt <= 0 or dst != "SGN": continue
+                        ia = str(inf[13] or "").upper().replace(" ", "").strip()
+                        cs = str(inf[16] or "").upper().replace(" ", "").strip()
                         vn = ia if ia.startswith("VN") else (cs.replace("HVN", "VN", 1) if cs.startswith("HVN") else "")
-                        if vn: m[vn] = k
-        except Exception: pass
+                        if vn: m[vn] = fid
+        except Exception:
+            pass
     return m
 
-def _f3(fn):
-    c = fn.replace(" ", "").upper(); cs = c.replace("VN", "HVN", 1) if c.startswith("VN") else c
-    h = {"User-Agent": _C["ua"], "Accept": "application/json", "Origin": _C["orig"], "Referer": _C["ref"]}
+def _0x13(fno):
+    c = fno.replace(" ", "").upper()
+    cs = c.replace("VN", "HVN", 1) if c.startswith("VN") else c
+    hdr = {"User-Agent": _CFG["ua"], "Accept": "application/json", "Origin": _CFG["orig"], "Referer": _CFG["ref"]}
     for q in [c, cs]:
         try:
-            with urllib.request.urlopen(urllib.request.Request(_C["srch"] + q, headers=h), timeout=5) as r:
+            req = urllib.request.Request(_CFG["srch"] + q, headers=hdr)
+            with urllib.request.urlopen(req, timeout=5) as r:
                 if r.status == 200:
-                    for it in json.loads(r.read().decode("utf-8")).get("results", []):
+                    data = json.loads(r.read().decode("utf-8"))
+                    for it in data.get("results", []):
                         if it.get("type") == "live":
                             dt = it.get("detail", {})
-                            if (dt.get("schd_to") or "").upper().strip() == "SGN" and ((dt.get("flight") or "").upper().replace(" ", "").strip() == c or (dt.get("callsign") or "").upper().replace(" ", "").strip() == cs or c in (it.get("label") or "").upper().replace(" ", "")):
+                            sto = (dt.get("schd_to") or "").upper().strip()
+                            fc = (dt.get("flight") or "").upper().replace(" ", "").strip()
+                            csc = (dt.get("callsign") or "").upper().replace(" ", "").strip()
+                            lb = (it.get("label") or "").upper().replace(" ", "").strip()
+                            if sto == "SGN" and (fc == c or csc == cs or c in lb or cs in lb):
                                 return it.get("id")
-        except Exception: pass
+        except Exception:
+            pass
     return None
 
-def _f4(fid):
-    tz = pytz.timezone("Asia/Ho_Chi_Minh"); h = {"User-Agent": _C["ua"], "Accept": "application/json", "Origin": _C["orig"], "Referer": _C["ref"]}
+def _0x14(fid):
+    tz = pytz.timezone("Asia/Ho_Chi_Minh")
+    hdr = {"User-Agent": _CFG["ua"], "Accept": "application/json", "Origin": _CFG["orig"], "Referer": _CFG["ref"]}
     try:
-        with urllib.request.urlopen(urllib.request.Request(_C["clk"] + str(fid), headers=h), timeout=6) as r:
+        req = urllib.request.Request(_CFG["clk"] + str(fid), headers=hdr)
+        with urllib.request.urlopen(req, timeout=6) as r:
             if r.status == 200:
-                d = json.loads(r.read().decode("utf-8"))
-                if (d.get("airport", {}).get("destination", {}).get("code", {}).get("iata") or "").upper() != "SGN": return "--", None
-                st = d.get("status", {}); rt = (st.get("text") or "").strip(); ru = rt.upper(); ti = d.get("time", {})
-                if ti.get("real", {}).get("arrival") is not None or "LANDED" in ru or "ARRIVED" in ru: return "--", None
-                if not bool(st.get("live", False)) and ti.get("real", {}).get("departure") is None: return "--", None
-                ea, sa = ti.get("estimated", {}).get("arrival"), ti.get("scheduled", {}).get("arrival")
-                adt = datetime.fromtimestamp(sa or ea, tz) if (sa or ea) else None
-                if ea: return datetime.fromtimestamp(ea, tz).strftime("%H:%M"), adt
+                data = json.loads(r.read().decode("utf-8"))
+                dst = (data.get("airport", {}).get("destination", {}).get("code", {}).get("iata") or "").upper()
+                if dst != "SGN": return "--", None
+                st = data.get("status", {})
+                lv = bool(st.get("live", False))
+                rt = (st.get("text") or "").strip()
+                ru = rt.upper()
+                ti = data.get("time", {})
+                rdep = ti.get("real", {}).get("departure")
+                rarr = ti.get("real", {}).get("arrival")
+                earr = ti.get("estimated", {}).get("arrival")
+                sarr = ti.get("scheduled", {}).get("arrival")
+                if rarr is not None or "LANDED" in ru or "ARRIVED" in ru: return "--", None
+                if not lv and rdep is None: return "--", None
+                adt = datetime.fromtimestamp(sarr or earr, tz) if (sarr or earr) else None
+                if earr:
+                    return datetime.fromtimestamp(earr, tz).strftime("%H:%M"), adt
                 if "ESTIMATED ARRIVAL" in ru and adt is not None:
                     ma = re.search(r"estimated\s+arrival\s*[:\s•]*(\d{1,2}:\d{2}\s*(?:AM|PM)?)", rt, re.I)
                     if ma:
                         ts = ma.group(1).strip()
                         try: return datetime.strptime(ts, "%I:%M %p").strftime("%H:%M"), adt
                         except Exception: return ts, adt
-    except Exception: pass
+    except Exception:
+        pass
     return "--", None
 
-def _f5(fn):
-    c = fn.replace(" ", "").upper(); cs = c.replace("VN", "HVN", 1) if c.startswith("VN") else c
-    tz = pytz.timezone("Asia/Ho_Chi_Minh"); h = {"User-Agent": _C["ua"], "Accept": "application/json", "Origin": _C["orig"], "Referer": _C["ref"]}
+def _0x15(fno):
+    c = fno.replace(" ", "").upper()
+    cs = c.replace("VN", "HVN", 1) if c.startswith("VN") else c
+    tz = pytz.timezone("Asia/Ho_Chi_Minh")
+    hdr = {"User-Agent": _CFG["ua"], "Accept": "application/json", "Origin": _CFG["orig"], "Referer": _CFG["ref"]}
     for q in [c, cs]:
         try:
-            with urllib.request.urlopen(urllib.request.Request(_C["lst"] + q, headers=h), timeout=5) as r:
+            req = urllib.request.Request(_CFG["lst"] + q, headers=hdr)
+            with urllib.request.urlopen(req, timeout=5) as r:
                 if r.status == 200:
-                    for it in json.loads(r.read().decode("utf-8")).get("result", {}).get("response", {}).get("data", []):
-                        if (it.get("airport", {}).get("destination", {}).get("code", {}).get("iata") or "").upper() != "SGN": continue
-                        st = it.get("status", {}); rt = (st.get("text") or "").strip(); ru = rt.upper(); ti = it.get("time", {})
-                        if ti.get("real", {}).get("arrival") is not None or "LANDED" in ru or "ARRIVED" in ru: continue
-                        if not (bool(st.get("live", False)) or (ti.get("real", {}).get("departure") is not None and ti.get("real", {}).get("arrival") is None)): continue
-                        ea, sa = ti.get("estimated", {}).get("arrival"), ti.get("scheduled", {}).get("arrival")
-                        adt = datetime.fromtimestamp(sa or ea, tz) if (sa or ea) else None
+                    data = json.loads(r.read().decode("utf-8"))
+                    for it in data.get("result", {}).get("response", {}).get("data", []):
+                        dst = (it.get("airport", {}).get("destination", {}).get("code", {}).get("iata") or "").upper()
+                        if dst != "SGN": continue
+                        st = it.get("status", {})
+                        lv = bool(st.get("live", False))
+                        rt = (st.get("text") or "").strip()
+                        ru = rt.upper()
+                        ti = it.get("time", {})
+                        rdep = ti.get("real", {}).get("departure")
+                        rarr = ti.get("real", {}).get("arrival")
+                        earr = ti.get("estimated", {}).get("arrival")
+                        sarr = ti.get("scheduled", {}).get("arrival")
+                        if rarr is not None or "LANDED" in ru or "ARRIVED" in ru: continue
+                        if not (lv or (rdep is not None and rarr is None)): continue
+                        adt = datetime.fromtimestamp(sarr or earr, tz) if (sarr or earr) else None
                         if adt is None: continue
-                        if ea: return datetime.fromtimestamp(ea, tz).strftime("%H:%M"), adt
+                        if earr:
+                            return datetime.fromtimestamp(earr, tz).strftime("%H:%M"), adt
                         if "ESTIMATED ARRIVAL" in ru:
                             ma = re.search(r"estimated\s+arrival\s*[:\s•]*(\d{1,2}:\d{2}\s*(?:AM|PM)?)", rt, re.I)
                             if ma:
                                 ts = ma.group(1).strip()
                                 try: return datetime.strptime(ts, "%I:%M %p").strftime("%H:%M"), adt
                                 except Exception: return ts, adt
-        except Exception: pass
+        except Exception:
+            pass
     return "--", None
 
-def _f6(f, nv):
-    tz = pytz.timezone("Asia/Ho_Chi_Minh"); fd, sta, eta = f.get("date", ""), f.get("scheduled", ""), f.get("estimated", "")
-    cd = []
+def _0x16(f, n_vn):
+    tz = pytz.timezone("Asia/Ho_Chi_Minh")
+    fd = f.get("date", "")
+    sta = f.get("scheduled", "")
+    eta = f.get("estimated", "")
+    ft = (f.get("flight_type") or "Domestic").upper()
+    cands = []
     for ts in [sta, eta]:
         if ts and ts != "--:--":
             try:
                 dt = tz.localize(datetime.strptime(f"{fd} {ts}", "%Y-%m-%d %H:%M"))
-                if sta and ts == eta and eta < sta and sta >= "20:00" and eta <= "05:00": dt += timedelta(days=1)
-                cd.append(dt)
-            except Exception: pass
-    if not cd: return False, None
-    lm = max(cd); mh = 3.5 if (f.get("flight_type") or "Domestic").upper() == "DOMESTIC" else 14.0
-    return ((nv - timedelta(hours=4)) <= lm <= (nv + timedelta(hours=mh))), lm
+                if sta and ts == eta and eta < sta and sta >= "20:00" and eta <= "05:00":
+                    dt += timedelta(days=1)
+                cands.append(dt)
+            except Exception:
+                pass
+    if not cands: return False, None
+    lm = max(cands)
+    mh = 3.5 if ft == "DOMESTIC" else 14.0
+    return ((n_vn - timedelta(hours=4)) <= lm <= (n_vn + timedelta(hours=mh))), lm
 
-def _f7(d):
-    v = db.reference(f"{_C['b_ds']}/{d}").get()
-    return v.get("flights", []) if (v and isinstance(v, dict)) else []
+def _0x17(d):
+    data = db.reference(f"{_CFG['b_ds']}/{d}").get()
+    return data.get("flights", []) if (data and isinstance(data, dict)) else []
 
-def _f8(d):
-    v = db.reference(f"{_C['b_ls']}/{d}").get()
-    return v if (v and isinstance(v, dict)) else {}
+def _0x18(d):
+    data = db.reference(f"{_CFG['b_ls']}/{d}").get()
+    return data if (data and isinstance(data, dict)) else {}
 
-def _f9(rm, sd):
-    cr = (rm or "Normal").strip(); cu = cr.upper()
-    for k in ["DEPARTED", "LANDED", "ARRIVED", "ARRIVAL", "BOARDING", "GATE CLOSED", "FINAL CALL", "APPROACH", "LANDING"]:
-        if k in cu: return "Check-in open" if sd == "Departure" else "Normal"
+def _0x19(rem, s_dir):
+    cr = (rem or "Normal").strip()
+    cu = cr.upper()
+    for kw in ["DEPARTED", "LANDED", "ARRIVED", "ARRIVAL", "BOARDING", "GATE CLOSED", "FINAL CALL", "APPROACH", "LANDING"]:
+        if kw in cu:
+            return "Check-in open" if s_dir == "Departure" else "Normal"
     return cr
 
-def _f10(d, rmap, tz, ist=False):
-    ref = db.reference(f"{_C['b_ds']}/{d}"); ed = ref.get()
-    el = ed.get("flights", []) if (ed and isinstance(ed, dict)) else []
-    lref = db.reference(f"{_C['b_ls']}/{d}"); lmap = lref.get()
-    if not isinstance(lmap, dict): lmap = {}
-    nv = datetime.now(tz); ts = nv.strftime("%Y-%m-%d"); ifut = (d > ts)
-    if ist:
-        flk, sup = {}, {}
-        for (sd, st), fl in rmap.items():
+def _0x20(d, res_map, tz, is_st=False):
+    ref = db.reference(f"{_CFG['b_ds']}/{d}")
+    ex_d = ref.get()
+    ex_l = ex_d.get("flights", []) if (ex_d and isinstance(ex_d, dict)) else []
+    ls_ref = db.reference(f"{_CFG['b_ls']}/{d}")
+    ls_map = ls_ref.get()
+    if not isinstance(ls_map, dict): ls_map = {}
+
+    n_vn = datetime.now(tz)
+    t_str = n_vn.strftime("%Y-%m-%d")
+    is_fut = (d > t_str)
+
+    if is_st:
+        flook = {}
+        st_up = {}
+        for (sd, st), fl in res_map.items():
             for f in fl:
                 fn = (f.get("flight_no") or "").replace(" ", "").upper()
                 if fn:
-                    flk[(sd, st, fn)] = f; rm = f.get("remarks", "Normal")
-                    if rm != "Normal" or fn not in lmap: sup[fn] = rm
-        ek = set()
-        for it in el:
-            sd, st, fn = it.get("direction"), it.get("flight_type"), (it.get("flight_no") or "").replace(" ", "").upper()
-            k = (sd, st, fn); ek.add(k)
-            if k in flk:
-                nf = flk[k]
-                if nf.get("estimated") and nf.get("estimated") != "--:--": it["estimated"] = nf["estimated"]
-                if sd == "Departure" and nf.get("gate") and nf.get("gate") != "--": it["gate"] = nf["gate"]
-                if sd == "Arrival" and nf.get("belt") and nf.get("belt") != "--": it["belt"] = nf["belt"]
-                or_, nr_ = (it.get("remarks") or "").strip().upper(), (nf.get("remarks") or "Normal").strip()
-                if sd == "Departure" and "DEPARTED" in or_ and "DEPARTED" not in nr_.upper(): continue
-                if sd == "Arrival" and "LANDED" in or_ and "LANDED" not in nr_.upper(): continue
-                it["remarks"] = nr_
-        for k, nf in flk.items():
-            if k not in ek: el.append(nf)
-        ref.set({"date": d, "flights": el, "updated_at": nv.strftime("%Y-%m-%d %H:%M:%S")})
-        if sup and d == ts: lref.update(sup)
-        return
-    us = set(rmap.keys()); pr = [f for f in el if (f.get("direction"), f.get("flight_type")) not in us]
-    cn, sup = [], {}
-    for (sd, st), fl in rmap.items():
-        for f in fl:
-            fn, sc = (f.get("flight_no") or "").replace(" ", "").upper(), f.get("scheduled", "--:--")
-            if ifut: f["remarks"] = _f9(f.get("remarks"), sd)
-            else:
-                cr = (f.get("remarks") or "Normal").strip(); ps = lmap.get(fn)
-                if ps:
-                    try:
-                        if tz.localize(datetime.strptime(f"{d} {sc}", "%Y-%m-%d %H:%M")) <= nv:
-                            if sd == "Departure" and "DEPARTED" in ps.upper(): f["remarks"] = ps
-                            elif sd == "Arrival" and "LANDED" in ps.upper(): f["remarks"] = ps
-                    except Exception: pass
-                fr = f.get("remarks", cr)
-                if fr != "Normal" or fn in lmap: sup[fn] = fr
-            cn.append(f)
-    ref.set({"date": d, "flights": pr + cn, "updated_at": nv.strftime("%Y-%m-%d %H:%M:%S")})
-    if not ifut and sup: lref.update(sup)
+                    flook[(sd, st, fn)] = f
+                    rm = f.get("remarks", "Normal")
+                    if rm != "Normal" or fn not in ls_map:
+                        st_up[fn] = rm
 
-def _f11(nv):
-    ct = (nv - timedelta(days=7)).strftime("%Y-%m-%d")
-    for b in [_C["b_ds"], _C["b_eta"], _C["b_ls"]]:
+        cnt = 0
+        ex_keys = set()
+        for it in ex_l:
+            sd, st = it.get("direction"), it.get("flight_type")
+            fn = (it.get("flight_no") or "").replace(" ", "").upper()
+            k = (sd, st, fn)
+            ex_keys.add(k)
+            if k in flook:
+                nf = flook[k]
+                if nf.get("estimated") and nf.get("estimated") != "--:--":
+                    it["estimated"] = nf["estimated"]
+                if sd == "Departure" and nf.get("gate") and nf.get("gate") != "--":
+                    it["gate"] = nf["gate"]
+                if sd == "Arrival" and nf.get("belt") and nf.get("belt") != "--":
+                    it["belt"] = nf["belt"]
+                orem = (it.get("remarks") or "").strip().upper()
+                nrem = (nf.get("remarks") or "Normal").strip()
+                if sd == "Departure" and "DEPARTED" in orem and "DEPARTED" not in nrem.upper(): continue
+                if sd == "Arrival" and "LANDED" in orem and "LANDED" not in nrem.upper(): continue
+                it["remarks"] = nrem
+                cnt += 1
+
+        for k, nf in flook.items():
+            if k not in ex_keys:
+                ex_l.append(nf)
+                cnt += 1
+
+        ref.set({"date": d, "flights": ex_l, "updated_at": n_vn.strftime("%Y-%m-%d %H:%M:%S")})
+        if st_up and d == t_str:
+            ls_ref.update(st_up)
+        print(f"[SYS-CORE] Delta sync [{d}]: {cnt} records updated.")
+        return
+
+    up_secs = set(res_map.keys())
+    pres = [f for f in ex_l if (f.get("direction"), f.get("flight_type")) not in up_secs]
+    c_new = []
+    st_up = {}
+
+    for (sd, st), fl in res_map.items():
+        for f in fl:
+            fn = (f.get("flight_no") or "").replace(" ", "").upper()
+            sch = f.get("scheduled", "--:--")
+            if is_fut:
+                f["remarks"] = _0x19(f.get("remarks"), sd)
+            else:
+                cr = (f.get("remarks") or "Normal").strip()
+                pst = ls_map.get(fn)
+                if pst:
+                    try:
+                        fdt = tz.localize(datetime.strptime(f"{d} {sch}", "%Y-%m-%d %H:%M"))
+                        if fdt <= n_vn:
+                            if sd == "Departure" and "DEPARTED" in pst.upper(): f["remarks"] = pst
+                            elif sd == "Arrival" and "LANDED" in pst.upper(): f["remarks"] = pst
+                    except Exception:
+                        pass
+                frem = f.get("remarks", cr)
+                if frem != "Normal" or fn in ls_map:
+                    st_up[fn] = frem
+            c_new.append(f)
+
+    fin = pres + c_new
+    ref.set({"date": d, "flights": fin, "updated_at": n_vn.strftime("%Y-%m-%d %H:%M:%S")})
+    if not is_fut and st_up:
+        ls_ref.update(st_up)
+    print(f"[SYS-CORE] Full sync [{d}]: {len(fin)} total records.")
+
+def _0x21(n_vn):
+    cut = (n_vn - timedelta(days=7)).strftime("%Y-%m-%d")
+    for br in [_CFG["b_ds"], _CFG["b_eta"], _CFG["b_ls"]]:
         try:
-            ak = db.reference(b).get(shallow=True)
+            ak = db.reference(br).get(shallow=True)
             if isinstance(ak, dict):
                 for dk in list(ak.keys()):
-                    if dk < ct: db.reference(f"{b}/{dk}").delete()
-        except Exception: pass
+                    if dk < cut:
+                        db.reference(f"{br}/{dk}").delete()
+        except Exception:
+            pass
 
-def _f12(tds, nv):
-    ts = nv.strftime("%Y-%m-%d"); fc = {}
-    for fn, fid in _f2().items():
-        ev, adt = _f4(fid)
-        if ev and ev != "--": fc[fn] = (ev, adt)
+def _0x22(t_dates, n_vn):
+    print(f"[SYS-CORE] Telemetry vectors scan initiated at {n_vn.strftime('%H:%M:%S')}")
+    t_str = n_vn.strftime("%Y-%m-%d")
+    ab_map = _0x12()
+    f_cache = {}
+    for fn, fid in ab_map.items():
+        ev, adt = _0x14(fid)
+        if ev and ev != "--":
+            f_cache[fn] = (ev, adt)
         time.sleep(0.1)
-    for d in tds:
-        fl = _f7(d)
-        if not fl: continue
-        er = db.reference(f"{_C['b_eta']}/{d}"); ee = er.get()
-        if not isinstance(ee, dict): ee = {}
-        ce = dict(ee); rc = 0
-        for f in fl:
+
+    for d in t_dates:
+        fl_list = _0x17(d)
+        if not fl_list: continue
+        eref = db.reference(f"{_CFG['b_eta']}/{d}")
+        ex_e = eref.get()
+        if not isinstance(ex_e, dict): ex_e = {}
+        cl_e = dict(ex_e)
+        rm_cnt = 0
+
+        for f in fl_list:
             if f.get("direction") == "Arrival":
                 fn = (f.get("flight_no") or "").replace(" ", "").upper()
-                el, _ = _f6(f, nv)
-                if not el and fn in ce: del ce[fn]; rc += 1
-        if rc > 0: er.set(ce)
-        if d > ts:
+                el, _ = _0x16(f, n_vn)
+                if not el and fn in cl_e:
+                    del cl_e[fn]
+                    rm_cnt += 1
+        if rm_cnt > 0:
+            eref.set(cl_e)
+
+        if d > t_str:
             fx = False
-            for f in fl:
-                o, n = f.get("remarks", "Normal"), _f9(f.get("remarks", "Normal"), f.get("direction", "Arrival"))
-                if n != o: f["remarks"] = n; fx = True
-            if fx: db.reference(f"{_C['b_ds']}/{d}/flights").set(fl)
-        for f in fl:
+            for f in fl_list:
+                or_ = f.get("remarks", "Normal")
+                nr_ = _0x19(or_, f.get("direction", "Arrival"))
+                if nr_ != or_:
+                    f["remarks"] = nr_
+                    fx = True
+            if fx:
+                db.reference(f"{_CFG['b_ds']}/{d}/flights").set(fl_list)
+
+        up_c = 0
+        for f in fl_list:
             if f.get("direction") == "Arrival":
-                fn, sta, ru = (f.get("flight_no") or "").replace(" ", "").upper(), f.get("scheduled", "--:--"), (f.get("remarks") or "").upper()
+                fn = (f.get("flight_no") or "").replace(" ", "").upper()
+                sta = f.get("scheduled", "--:--")
+                ru = (f.get("remarks") or "").upper()
                 if "LANDED" in ru or "ARRIVED" in ru: continue
-                el, fdt = _f6(f, nv)
-                if not el or fdt is None: continue
-                ev, ldt = fc.get(fn, ("--", None))
+                el, f_dt = _0x16(f, n_vn)
+                if not el or f_dt is None: continue
+
+                ev, l_adt = "--", None
+                if fn in f_cache:
+                    ev, l_adt = f_cache[fn]
                 if ev == "--":
-                    lf = _f3(fn)
-                    if lf: ev, ldt = _f4(lf)
+                    lfid = _0x13(fn)
+                    if lfid:
+                        ev, l_adt = _0x14(lfid)
                     time.sleep(0.1)
-                if ev == "--": ev, ldt = _f5(fn); time.sleep(0.1)
-                if ev and ev != "--" and _f1(ev, sta):
-                    if d > ts and ldt is None: continue
-                    if ldt is not None and abs((ldt - fdt).total_seconds()) > 6 * 3600: continue
-                    er.update({fn: ev})
+                if ev == "--":
+                    ev, l_adt = _0x15(fn)
+                    time.sleep(0.1)
 
-async def _f13(p, s, v):
-    await p.wait_for_selector(s, state="attached", timeout=20000)
+                if ev and ev != "--" and _0x11(ev, sta):
+                    if d > t_str and l_adt is None: continue
+                    if l_adt is not None and abs((l_adt - f_dt).total_seconds()) > 6 * 3600: continue
+                    eref.update({fn: ev})
+                    up_c += 1
+        print(f"[SYS-CORE] Vector node [{d}] synced: {up_c} active.")
+
+async def _0x23(page, sel, val):
+    await page.wait_for_selector(sel, state="attached", timeout=20000)
     try:
-        async with p.expect_response(lambda r: "flight-schedules" in r.url and r.request.method == "POST", timeout=15000):
-            await p.select_option(s, value=v)
+        async with page.expect_response(lambda r: "flight-schedules" in r.url and r.request.method == "POST", timeout=15000):
+            await page.select_option(sel, value=val)
         await asyncio.sleep(1.5)
-    except Exception: await asyncio.sleep(1.8)
+    except Exception:
+        await asyncio.sleep(1.8)
 
-async def _f14(br, cd, sc, ts, nv, tz, ist, cls):
-    so, ss, st, sd = _C["s_orig"], _C["s_stn"], _C["s_trp"], _C["s_dt"]
+async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
+    s_o, s_s, s_t, s_d = _CFG["s_orig"], _CFG["s_stn"], _CFG["s_trp"], _CFG["s_dt"]
     for _ in range(2):
-        cx = await br.new_context(user_agent=_C["ua"], viewport={"width": 1440, "height": 900})
-        p = await cx.new_page()
-        await p.route("**/*", lambda rt: rt.abort() if rt.request.resource_type in ["image", "media", "font"] else rt.continue_())
+        ctx = await browser.new_context(user_agent=_CFG["ua"], viewport={"width": 1440, "height": 900})
+        page = await ctx.new_page()
+        await page.route("**/*", lambda route: route.abort() if route.request.resource_type in ["image", "media", "font"] else route.continue_())
         try:
-            await p.goto(_C["src_url"], wait_until="domcontentloaded", timeout=35000)
-            await p.wait_for_selector(so, state="attached", timeout=20000); await asyncio.sleep(0.8)
-            await p.evaluate(f"(td)=>{{const i=document.querySelector('{sd},[name$=\"datetimepicker1\"]');if(i&&i.value!==td)i.value=td;}}", cd)
-            await asyncio.sleep(0.2); await _f13(p, so, "SGN")
-            if sc["s"] != "DOM": await _f13(p, ss, sc["s"])
-            if sc["t"] != "D": await _f13(p, st, sc["t"])
+            await page.goto(_CFG["src_url"], wait_until="domcontentloaded", timeout=35000)
+            await page.wait_for_selector(s_o, state="attached", timeout=20000)
+            await asyncio.sleep(0.8)
+
+            await page.evaluate(f"""(td) => {{
+                const inp = document.querySelector('{s_d}, [name$="datetimepicker1"]');
+                if (inp && inp.value !== td) inp.value = td;
+            }}""", c_date)
+            await asyncio.sleep(0.2)
+
+            await _0x23(page, s_o, "SGN")
+            if sec["s"] != "DOM": await _0x23(page, s_s, sec["s"])
+            if sec["t"] != "D": await _0x23(page, s_t, sec["t"])
+
             for _ in range(3):
-                hc = [(await th.inner_text()).strip().lower() for th in await p.locator(".c-table1 table thead tr th, table thead tr th").all()]
-                if sc["dt"] == "Arrival" and ("destination" in hc) and ("from" not in hc): await _f13(p, st, "A")
-                elif sc["dt"] == "Departure" and ("from" in hc) and ("destination" not in hc): await _f13(p, st, "D")
-                else: break
+                ths = await page.locator(".c-table1 table thead tr th, table thead tr th").all()
+                hc = [(await th.inner_text()).strip().lower() for th in ths]
+                if sec["dt"] == "Arrival" and ("destination" in hc) and ("from" not in hc):
+                    await _0x23(page, s_t, "A")
+                elif sec["dt"] == "Departure" and ("from" in hc) and ("destination" not in hc):
+                    await _0x23(page, s_t, "D")
+                else:
+                    break
+
             lc = 0
             while True:
-                await p.evaluate("window.scrollTo(0,document.body.scrollHeight)"); await asyncio.sleep(0.3)
-                b = p.locator(".c-btn1:not(.hidden):visible, span.c-btn1:not(.hidden):visible")
-                if await b.count() > 0 and await b.first.is_visible():
+                await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+                await asyncio.sleep(0.3)
+                btn = page.locator(".c-btn1:not(.hidden):visible, span.c-btn1:not(.hidden):visible")
+                if await btn.count() > 0 and await btn.first.is_visible():
                     lc += 1
                     try:
-                        pr = await p.locator(".c-table1 table tbody tr, table tbody tr").count()
-                        await b.first.scroll_into_view_if_needed(); await b.first.click(timeout=2500)
+                        prc = await page.locator(".c-table1 table tbody tr, table tbody tr").count()
+                        await btn.first.scroll_into_view_if_needed()
+                        await btn.first.click(timeout=2500)
                         for _ in range(12):
                             await asyncio.sleep(0.25)
-                            if await p.locator(".c-table1 table tbody tr, table tbody tr").count() > pr: break
-                    except Exception: break
+                            crc = await page.locator(".c-table1 table tbody tr, table tbody tr").count()
+                            if crc > prc: break
+                    except Exception:
+                        break
                     if lc >= 25: break
-                else: break
-            td = await p.evaluate("()=>{const h=Array.from(document.querySelectorAll('.c-table1 table thead tr th,table thead tr th')).map(x=>x.innerText.trim().toLowerCase());const r=Array.from(document.querySelectorAll('.c-table1 table tbody tr,table tbody tr')).map(x=>Array.from(x.querySelectorAll('td')).map(y=>y.innerText.trim()));return{h,r};}")
-            hd, rw, sf = td.get("h", []), td.get("r", []), []
-            for tds in rw:
+                else:
+                    break
+
+            tdata = await page.evaluate("""() => {
+                const ths = Array.from(document.querySelectorAll('.c-table1 table thead tr th, table thead tr th'));
+                const headers = ths.map(th => th.innerText.trim().toLowerCase());
+                const trs = Array.from(document.querySelectorAll('.c-table1 table tbody tr, table tbody tr'));
+                const rows = trs.map(tr => Array.from(tr.querySelectorAll('td')).map(td => td.innerText.trim()));
+                return { headers, rows };
+            }""")
+
+            hdrs = tdata.get("headers", [])
+            rows = tdata.get("rows", [])
+            s_fl = []
+
+            for tds in rows:
                 if not tds or len(tds) < 5: continue
-                cm = {(hd[i] if i < len(hd) else f"c_{i}"): v for i, v in enumerate(tds)}
-                rx = " ".join(cm.values()).upper(); fn = cm.get("flights", "").replace(" ", "").upper()
-                iv = fn.startswith("VN") or "VIETNAM AIRLINES" in cm.get("airlines", "").upper() or "VIETNAM AIRLINES" in rx
+                cmap = { (hdrs[i] if i < len(hdrs) else f"c_{i}"): v for i, v in enumerate(tds) }
+                rtxt = " ".join(cmap.values()).upper()
+                fno = cmap.get("flights", "").replace(" ", "").upper()
+                aln = cmap.get("airlines", "")
+                iv = fno.startswith("VN") or "VIETNAM AIRLINES" in aln.upper() or "VIETNAM AIRLINES" in rtxt
                 if not iv:
-                    mv = re.search(r'\b(VN\s*\d{2,4})\b', rx)
-                    if mv: iv = True; fn = mv.group(1).replace(" ", "")
-                if iv and fn:
-                    rt = cm.get("destination", "") if sc["dt"] == "Departure" else cm.get("from", "")
-                    gt = (cm.get("gate", "--") if sc["dt"] == "Departure" else "--") or "--"
-                    bt = (cm.get("baggage belts", cm.get("belt", "--")) if sc["dt"] == "Arrival" else "--") or "--"
-                    rm = cm.get("remarks", "Normal").strip() or "Normal"; sh = cm.get("scheduled", "--:--")
-                    if cd == ts:
-                        es = cls.get(fn)
-                        if es:
+                    mvn = re.search(r'\b(VN\s*\d{2,4})\b', rtxt)
+                    if mvn:
+                        iv = True
+                        fno = mvn.group(1).replace(" ", "")
+                if iv and fno:
+                    rt = cmap.get("destination", "") if sec["dt"] == "Departure" else cmap.get("from", "")
+                    gt = (cmap.get("gate", "--") if sec["dt"] == "Departure" else "--") or "--"
+                    bt = (cmap.get("baggage belts", cmap.get("belt", "--")) if sec["dt"] == "Arrival" else "--") or "--"
+                    rm = cmap.get("remarks", "Normal").strip() or "Normal"
+                    du = sec["dt"].upper()
+                    sc = cmap.get("scheduled", "--:--")
+
+                    if c_date == t_str:
+                        est = cur_ls.get(fno)
+                        if est:
                             try:
-                                if tz.localize(datetime.strptime(f"{cd} {sh}", "%Y-%m-%d %H:%M")) <= nv:
-                                    if sc["dt"] == "Departure" and "DEPARTED" in es.upper(): rm = es
-                                    elif sc["dt"] == "Arrival" and "LANDED" in es.upper(): rm = es
-                            except Exception: pass
-                    else: rm = _f9(rm, sc["dt"])
-                    sf.append({"date": cd, "scheduled": sh, "estimated": cm.get("estimated", sh), "destination_or_from": rt, "route": rt, "airline": "Vietnam Airlines", "flight_no": fn, "gate": gt, "belt": bt, "remarks": rm, "flight_type": sc["ft"], "direction": sc["dt"], "airport": "SGN"})
-            await cx.close(); return (sc["dt"], sc["ft"]), sf
+                                fdt = tz.localize(datetime.strptime(f"{c_date} {sc}", "%Y-%m-%d %H:%M"))
+                                if fdt <= n_vn:
+                                    if du == "DEPARTURE" and "DEPARTED" in est.upper(): rm = est
+                                    elif du == "ARRIVAL" and "LANDED" in est.upper(): rm = est
+                            except Exception:
+                                pass
+                    else:
+                        rm = _0x19(rm, sec["dt"])
+
+                    s_fl.append({
+                        "date": c_date,
+                        "scheduled": sc,
+                        "estimated": cmap.get("estimated", sc),
+                        "destination_or_from": rt,
+                        "route": rt,
+                        "airline": "Vietnam Airlines",
+                        "flight_no": fno,
+                        "gate": gt,
+                        "belt": bt,
+                        "remarks": rm,
+                        "flight_type": sec["ft"],
+                        "direction": sec["dt"],
+                        "airport": "SGN"
+                    })
+
+            await ctx.close()
+            return (sec["dt"], sec["ft"]), s_fl
         except Exception:
-            try: await cx.close()
+            try: await ctx.close()
             except Exception: pass
             await asyncio.sleep(1.0)
-    return (sc["dt"], sc["ft"]), []
+    return (sec["dt"], sec["ft"]), []
 
-async def _run():
-    _f0(); tz = pytz.timezone("Asia/Ho_Chi_Minh"); nv = datetime.now(tz)
-    ts, tm, da = nv.strftime("%Y-%m-%d"), (nv + timedelta(days=1)).strftime("%Y-%m-%d"), (nv + timedelta(days=2)).strftime("%Y-%m-%d")
-    tds = [ts, tm, da]; md = os.environ.get("SCRAPE_MODE", "scheduled_auto")
+async def _main():
+    _0x10()
+    tz = pytz.timezone("Asia/Ho_Chi_Minh")
+    n_vn = datetime.now(tz)
+    t_str = n_vn.strftime("%Y-%m-%d")
+    tm_str = (n_vn + timedelta(days=1)).strftime("%Y-%m-%d")
+    da_str = (n_vn + timedelta(days=2)).strftime("%Y-%m-%d")
+    t_dates = [t_str, tm_str, da_str]
+    mode = os.environ.get("SCRAPE_MODE", "scheduled_auto")
+
     try:
-        db.reference(f"{_C['b_ls']}/{tm}").delete(); db.reference(f"{_C['b_ls']}/{da}").delete(); db.reference(f"{_C['b_eta']}/{da}").delete()
-    except Exception: pass
-    if md == "fr24_only": _f12(tds, nv); return
-    ist = (md == "status_only")
-    sds = [ts] if ist else ([ts, tm, da] if (md != "today_only" or not _f7(da)) else [ts])
-    if not ist and md == "scheduled_auto": _f12(tds, nv); _f11(nv)
-    scs = [{"s": "DOM", "t": "D", "ft": "Domestic", "dt": "Departure"}, {"s": "DOM", "t": "A", "ft": "Domestic", "dt": "Arrival"}, {"s": "INT", "t": "D", "ft": "International", "dt": "Departure"}, {"s": "INT", "t": "A", "ft": "International", "dt": "Arrival"}]
+        db.reference(f"{_CFG['b_ls']}/{tm_str}").delete()
+        db.reference(f"{_CFG['b_ls']}/{da_str}").delete()
+        db.reference(f"{_CFG['b_eta']}/{da_str}").delete()
+    except Exception:
+        pass
+
+    if mode == "fr24_only":
+        _0x22(t_dates, n_vn)
+        return
+
+    is_st = (mode == "status_only")
+    if is_st:
+        s_dates = [t_str]
+    elif mode == "today_only":
+        s_dates = [t_str, tm_str, da_str] if not _0x17(da_str) else [t_str]
+    else:
+        s_dates = [t_str, tm_str, da_str]
+        if mode == "scheduled_auto":
+            _0x22(t_dates, n_vn)
+            _0x21(n_vn)
+
+    secs = [
+        {"s": "DOM", "t": "D", "ft": "Domestic", "dt": "Departure"},
+        {"s": "DOM", "t": "A", "ft": "Domestic", "dt": "Arrival"},
+        {"s": "INT", "t": "D", "ft": "International", "dt": "Departure"},
+        {"s": "INT", "t": "A", "ft": "International", "dt": "Arrival"}
+    ]
+
     async with async_playwright() as p:
         br = await p.chromium.launch(headless=True)
-        for cd in sds:
-            cls = _f8(cd) if cd == ts else {}
-            rs = await asyncio.gather(*[_f14(br, cd, sc, ts, nv, tz, ist, cls) for sc in scs])
-            rm = {k: fl for k, fl in rs if fl}
-            if rm: _f10(cd, rm, tz, ist=ist)
+        for cd in s_dates:
+            cls = _0x18(cd) if cd == t_str else {}
+            res = await asyncio.gather(*[_0x24(br, cd, sc, t_str, n_vn, tz, is_st, cls) for sc in secs])
+            rmap = {k: fl for k, fl in res if fl}
+            if rmap:
+                _0x20(cd, rmap, tz, is_st=is_st)
         await br.close()
+    print("[SYS-CORE] Execution cycle completed.")
 
 if __name__ == "__main__":
-    asyncio.run(_run())
+    asyncio.run(_main())
