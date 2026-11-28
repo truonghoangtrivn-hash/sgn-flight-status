@@ -142,465 +142,609 @@
     </div>
   </main>
 
-  <script>
-    (function(){
-      document.addEventListener('keydown', (e) => {
-        if (e.key === 'F12' || (e.ctrlKey && e.shiftKey && ['I','J','C'].includes(e.key.toUpperCase())) || (e.ctrlKey && e.key.toUpperCase() === 'U')) {
-          e.preventDefault();
+  <script type="module">
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'F12' || (e.ctrlKey && e.shiftKey && ['I','J','C'].includes(e.key.toUpperCase())) || (e.ctrlKey && e.key.toUpperCase() === 'U')) {
+        e.preventDefault();
+        return false;
+      }
+    });
+
+    const _0xcfg = JSON.parse(atob("eyJha2V5IjoiQUl6YVN5Q2c0c1dCd0V3aGdhSXJOTUtWUGZDTk43bWFzdFNfS2tvIiwiYWRvbSI6InNnbi1mbGlnaHQtc3RhdHVzLmZpcmViYXNlYXBwLmNvbSIsImRidXJsIjoiaHR0cHM6Ly9zZ24tZmxpZ2h0LXN0YXR1cy1kZWZhdWx0LXJ0ZGIuYXNpYS1zb3V0aGVhc3QxLmZpcmViYXNlZGF0YWJhc2UuYXBwIiwicGlkIjoic2duLWZsaWdodC1zdGF0dXMiLCJzYnVjayI6InNnbi1mbGlnaHQtc3RhdHVzLmZpcmViYXNlc3RvcmFnZS5hcHAiLCJtc2lkIjoiMTQxMDczODI5ODI3IiwiYXBpZCI6IjE6MTQxMDczODI5ODI3OndlYjo2YzYxYmNlNzUxOWUzMDBiNzI3Nzc2IiwibjEiOiJkYWlseV9zY2hlZHVsZXMiLCJuMiI6ImZyMjRfZXRhcyIsIm4zIjoibGl2ZV9zdGF0dXNlcyJ9"));
+
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+
+    const _app = initializeApp({
+      apiKey: _0xcfg.akey,
+      authDomain: _0xcfg.adom,
+      databaseURL: _0xcfg.dburl,
+      projectId: _0xcfg.pid,
+      storageBucket: _0xcfg.sbuck,
+      messagingSenderId: _0xcfg.msid,
+      appId: _0xcfg.apid
+    });
+    const _db = getDatabase(_app);
+
+    const _IATA = {
+      "PU DONG-SHANGHAI": "PVG", "PUDONG-SHANGHAI": "PVG", "PU DONG": "PVG", "SHANGHAI": "PVG", "PVG": "PVG",
+      "DAXING, BEIJING": "PKX", "DAXING": "PKX", "BEIJING": "PKX", "PKX": "PKX", "PEK": "PEK",
+      "JAKARTA. SOEKARNO-HATTA": "CGK", "SOEKARNO-HATTA": "CGK", "JAKARTA": "CGK", "CGK": "CGK",
+      "PHNOM PENH TECHO": "PNH", "PHNOM PENH": "PNH", "PNH": "PNH",
+      "TAIPEI. TAOYUAN": "TPE", "TAOYUAN": "TPE", "TAIPEI": "TPE", "TPE": "TPE",
+      "BUON ME THUOT": "BMV", "BUON MA THUOT": "BMV", "BMV": "BMV",
+      "KUALA LUMPUR": "KUL", "KUL": "KUL",
+      "SAN FRANCISCO": "SFO", "SFO": "SFO",
+      "LUANG PRABANG": "LPQ", "LPQ": "LPQ",
+      "SUVARNABHUMI": "BKK", "BANGKOK": "BKK", "BKK": "BKK",
+      "LIEN KHUONG": "DLI", "DA LAT": "DLI", "DALAT": "DLI", "DLI": "DLI",
+      "QUANG NINH": "VDO", "VAN DON": "VDO", "VDO": "VDO",
+      "COPENHAGEN": "CPH", "CPH": "CPH",
+      "FRANKFURT": "FRA", "FRA": "FRA",
+      "MELBOURNE": "MEL", "MEL": "MEL",
+      "SINGAPORE": "SIN", "CHANGI": "SIN", "SIN": "SIN",
+      "GUANGZHOU": "CAN", "CAN": "CAN",
+      "HONG KONG": "HKG", "HONGKONG": "HKG", "HKG": "HKG",
+      "KAOHSIUNG": "KHH", "KHH": "KHH",
+      "HYDERABAD": "HYD", "HYD": "HYD",
+      "SIEM RIEP": "SAI", "SIEM REAP": "SAI", "SAI": "SAI", "REP": "SAI",
+      "VIENTIANE": "VTE", "VTE": "VTE",
+      "NHA TRANG": "CXR", "CAM RANH": "CXR", "CXR": "CXR",
+      "HAI PHONG": "HPH", "HAIPHONG": "HPH", "CAT BI": "HPH", "HPH": "HPH",
+      "THANH HOA": "THD", "THO XUAN": "THD", "THD": "THD",
+      "DIEN BIEN": "DIN", "DIN": "DIN",
+      "DONG HOI": "VDH", "VDH": "VDH",
+      "QUY NHON": "UIH", "PHU CAT": "UIH", "UIH": "UIH",
+      "PHU QUOC": "PQC", "PHUQUOC": "PQC", "PQC": "PQC",
+      "RACH GIA": "VKG", "VKG": "VKG",
+      "DENPASAR": "DPS", "BALI": "DPS", "DPS": "DPS",
+      "MUENCHEN": "MUC", "MUNICH": "MUC", "MUC": "MUC",
+      "INCHEON": "ICN", "SEOUL": "ICN", "ICN": "ICN",
+      "FUKUOKA": "FUK", "FUK": "FUK",
+      "COLOMBO": "CMB", "CMB": "CMB",
+      "CAN THO": "VCA", "CANTHO": "VCA", "VCA": "VCA",
+      "CON DAO": "VCS", "CONDAO": "VCS", "VCS": "VCS",
+      "CHU LAI": "VCL", "VCL": "VCL",
+      "TUY HOA": "TBB", "TBB": "TBB",
+      "DA NANG": "DAD", "DANANG": "DAD", "DAD": "DAD",
+      "PHU BAI": "HUI", "HUE": "HUI", "HUI": "HUI",
+      "NARITA": "NRT", "TOKYO": "NRT", "NRT": "NRT",
+      "HANEDA": "HND", "HND": "HND",
+      "KANSAI": "KIX", "OSAKA": "KIX", "KIX": "KIX",
+      "NAGOYA": "NGO", "NGO": "NGO",
+      "MANILA": "MNL", "MNL": "MNL",
+      "PHUKET": "HKT", "HKT": "HKT",
+      "YANGON": "RGN", "RGN": "RGN",
+      "LONDON": "LHR", "LHR": "LHR",
+      "SYDNEY": "SYD", "SYD": "SYD",
+      "BOMBAY": "BOM", "MUMBAI": "BOM", "BOM": "BOM",
+      "PLEIKU": "PXU", "PXU": "PXU",
+      "CA MAU": "CAH", "CAH": "CAH",
+      "HA NOI": "HAN", "HANOI": "HAN",
+      "BUSAN": "PUS", "PUS": "PUS",
+      "PARIS": "CDG", "CDG": "CDG",
+      "PERTH": "PER", "PER": "PER",
+      "DELHI": "DEL", "DEL": "DEL",
+      "VINH": "VII", "VII": "VII",
+      "HAN": "HAN"
+    };
+
+    const _SORTED_IATA_KEYS = Object.keys(_IATA).sort((a, b) => b.length - a.length);
+
+    function _resolveIata(rawCity) {
+      if (!rawCity || rawCity === '--') return '';
+      const cleanUpper = rawCity.trim().toUpperCase();
+      if (_IATA[cleanUpper]) return _IATA[cleanUpper];
+      for (const key of _SORTED_IATA_KEYS) {
+        if (key.length <= 3) {
+          const rx = new RegExp(`\\b${key}\\b`);
+          if (rx.test(cleanUpper)) return _IATA[key];
+        } else if (cleanUpper.includes(key)) {
+          return _IATA[key];
+        }
+      }
+      return '';
+    }
+
+    function _fmtCity(rawCity) {
+      if (!rawCity || rawCity === '--') return '--';
+      const iataCode = _resolveIata(rawCity);
+      if (iataCode) {
+        return `<span class="hidden sm:inline">${rawCity} (${iataCode})</span><span class="sm:hidden font-mono font-bold tracking-wider text-vna-dark">${iataCode}</span>`;
+      }
+      return rawCity;
+    }
+
+    let currentType = localStorage.getItem('vna_selected_type') || 'Domestic';
+    let currentDirection = localStorage.getItem('vna_selected_bound') || 'Departure';
+    let autoPilotEnabled = localStorage.getItem('vna_autopilot_enabled') !== 'false';
+    let rememberedSearch = localStorage.getItem('vna_search_query') || '';
+    
+    let rawFlights = [];
+    let selectedDate = '';
+    let nextDateStr = '';
+    let needsInitialCenter = true;
+
+    let isSyncingNow = false;
+    let isTodayUpdating = false;
+    let isVecUpdating = false;
+    let isStatusUpdating = false;
+
+    let _u1 = null, _u2 = null, _d1 = [], _d2 = [];
+    let _u3 = null, _u4 = null, _m1 = {}, _m2 = {};
+    let _u5 = null, _u6 = null, _s1 = {}, _s2 = {};
+
+    const datePicker = document.getElementById('datePicker');
+    const searchInput = document.getElementById('searchInput');
+    const now = new Date();
+    const todayStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+    
+    const rememberedDate = localStorage.getItem('vna_selected_date') || todayStr;
+    datePicker.value = rememberedDate;
+    searchInput.value = rememberedSearch;
+
+    function updateButtonUI() {
+      document.querySelectorAll('.type-btn').forEach(b => {
+        b.className = 'type-btn flex items-center justify-center text-xs font-bold rounded-md transition text-slate-600 hover:bg-white cursor-pointer font-mono';
+      });
+      const activeTypeBtn = document.getElementById(`btn-type-${currentType}`);
+      if (activeTypeBtn) {
+        activeTypeBtn.className = 'type-btn flex items-center justify-center text-xs font-bold rounded-md transition bg-vna-blue text-white shadow-xs cursor-pointer font-mono';
+      }
+
+      document.querySelectorAll('.dir-btn').forEach(b => {
+        b.className = 'dir-btn flex items-center justify-center text-xs font-bold rounded-md transition text-slate-600 hover:bg-white cursor-pointer font-mono';
+      });
+      const activeDirBtn = document.getElementById(`btn-dir-${currentDirection}`);
+      if (activeDirBtn) {
+        activeDirBtn.className = 'dir-btn flex items-center justify-center text-xs font-bold rounded-md transition bg-vna-blue text-white shadow-xs cursor-pointer font-mono';
+      }
+    }
+
+    function calculateNextDate(dateStr) {
+      const parts = dateStr.split('-');
+      const d = new Date(parts[0], parts[1] - 1, parts[2]);
+      d.setDate(d.getDate() + 1);
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+
+    function listenToFlights(chosenDate) {
+      if (selectedDate !== chosenDate) {
+        _m1 = {}; _m2 = {}; _s1 = {}; _s2 = {}; _d1 = []; _d2 = [];
+        needsInitialCenter = true;
+      }
+      selectedDate = chosenDate;
+      nextDateStr = calculateNextDate(chosenDate);
+
+      if (_u1) _u1(); if (_u2) _u2();
+      if (_u3) _u3(); if (_u4) _u4();
+      if (_u5) _u5(); if (_u6) _u6();
+
+      document.getElementById('loadingStatus').classList.remove('hidden');
+
+      _u1 = onValue(ref(_db, `${_0xcfg.n1}/${selectedDate}`), (s1) => {
+        const v1 = s1.val();
+        _d1 = (v1 && Array.isArray(v1.flights)) ? v1.flights : [];
+        combineAndRender();
+      }, () => { document.getElementById('loadingStatus').classList.add('hidden'); });
+
+      _u2 = onValue(ref(_db, `${_0xcfg.n1}/${nextDateStr}`), (s2) => {
+        const v2 = s2.val();
+        _d2 = (v2 && Array.isArray(v2.flights)) ? v2.flights : [];
+        combineAndRender();
+      }, () => {});
+
+      _u3 = onValue(ref(_db, `${_0xcfg.n2}/${selectedDate}`), (f1) => {
+        _m1 = f1.val() || {};
+        renderFlights(false);
+      }, () => {});
+
+      _u4 = onValue(ref(_db, `${_0xcfg.n2}/${nextDateStr}`), (f2) => {
+        _m2 = f2.val() || {};
+        renderFlights(false);
+      }, () => {});
+
+      _u5 = onValue(ref(_db, `${_0xcfg.n3}/${selectedDate}`), (st1) => {
+        _s1 = st1.val() || {};
+        renderFlights(false);
+      }, () => {});
+
+      _u6 = onValue(ref(_db, `${_0xcfg.n3}/${nextDateStr}`), (st2) => {
+        _s2 = st2.val() || {};
+        renderFlights(false);
+      }, () => {});
+    }
+
+    function combineAndRender() {
+      rawFlights = [..._d1, ..._d2];
+      document.getElementById('loadingStatus').classList.add('hidden');
+      if (needsInitialCenter && rawFlights.length > 0) {
+        needsInitialCenter = false;
+        renderFlights(true);
+      } else {
+        renderFlights(false);
+      }
+    }
+
+    function _inWindow(flightObj) {
+      const fDate = flightObj.date;
+      const staStr = flightObj.scheduled;
+      if (!fDate || !staStr || staStr === '--:--') return false;
+      const [Y, M, D] = fDate.split('-').map(Number);
+      const [h, m] = staStr.split(':').map(Number);
+      if (isNaN(Y) || isNaN(h)) return false;
+
+      const staDateObj = new Date(Y, M - 1, D, h, m, 0);
+      const nowObj = new Date();
+      const diffHours = (staDateObj.getTime() - nowObj.getTime()) / (1000 * 3600);
+      const fType = (flightObj.flight_type || 'Domestic').toUpperCase();
+      const maxAheadHours = (fType === 'DOMESTIC') ? 3.5 : 14.0;
+      return diffHours >= -4.0 && diffHours <= maxAheadHours;
+    }
+
+    function _getLiveEta(flightObj) {
+      if (!_inWindow(flightObj)) return '--';
+      const fNo = (flightObj.flight_no || '').replace(/\s+/g, '').toUpperCase();
+      const mapToUse = (flightObj.date === selectedDate) ? _m1 : _m2;
+      if (mapToUse && mapToUse[fNo] && mapToUse[fNo] !== '--') {
+        return mapToUse[fNo];
+      }
+      return '--';
+    }
+
+    function getPriorityStatus(flightObj) {
+      const fNo = (flightObj.flight_no || '').replace(/\s+/g, '').toUpperCase();
+      const mapToUse = (flightObj.date === selectedDate) ? _s1 : _s2;
+      let statusVal = (mapToUse && mapToUse[fNo]) ? mapToUse[fNo] : (flightObj.remarks || 'Normal');
+
+      const nowObj = new Date();
+      const currentTodayStr = nowObj.getFullYear() + '-' + String(nowObj.getMonth() + 1).padStart(2, '0') + '-' + String(nowObj.getDate()).padStart(2, '0');
+      if (flightObj.date > currentTodayStr) {
+        const up = statusVal.toUpperCase();
+        if (up.includes('DEPARTED') || up.includes('LANDED') || up.includes('ARRIVED') || up.includes('ARRIVAL') || up.includes('BOARDING') || up.includes('APPROACH') || up.includes('LANDING')) {
+          return (flightObj.direction === 'Departure') ? 'Check-in open' : 'Normal';
+        }
+      }
+      return statusVal;
+    }
+
+    function formatVnaStatusBadge(statusText) {
+      const originalText = (statusText || 'Normal').trim();
+      const upper = originalText.toUpperCase();
+      if (upper.includes('BOARDING')) {
+        return `<span class="inline-block px-2 sm:px-2.5 py-0.5 rounded text-[10px] sm:text-xs font-bold bg-amber-100 text-amber-950 border border-amber-400 whitespace-nowrap">${originalText}</span>`;
+      }
+      if (upper.includes('DEPARTED') || upper.includes('LANDED') || upper.includes('ARRIVED')) {
+        return `<span class="inline-block px-2 sm:px-2.5 py-0.5 rounded text-[10px] sm:text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300 whitespace-nowrap">${originalText}</span>`;
+      }
+      if (upper.includes('CHECK-IN')) {
+        return `<span class="inline-block px-2 sm:px-2.5 py-0.5 rounded text-[10px] sm:text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-300 whitespace-nowrap">${originalText}</span>`;
+      }
+      if (upper.includes('WAITING')) {
+        return `<span class="inline-block px-2 sm:px-2.5 py-0.5 rounded text-[10px] sm:text-xs font-medium bg-amber-50/70 text-amber-800 border border-amber-200 whitespace-nowrap">${originalText}</span>`;
+      }
+      if (upper.includes('DELAY')) {
+        return `<span class="inline-block px-2 sm:px-2.5 py-0.5 rounded text-[10px] sm:text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-300 whitespace-nowrap">${originalText}</span>`;
+      }
+      if (upper.includes('LANDING') || upper.includes('APPROACH')) {
+        return `<span class="inline-block px-2 sm:px-2.5 py-0.5 rounded text-[10px] sm:text-xs font-bold bg-sky-100 text-sky-900 border border-sky-400 whitespace-nowrap animate-pulse">${originalText}</span>`;
+      }
+      return `<span class="inline-block px-2 sm:px-2 py-0.5 rounded text-[10px] sm:text-xs font-medium text-slate-700 border border-slate-200 whitespace-nowrap">${originalText}</span>`;
+    }
+
+    function renderFlights(shouldCenter = false) {
+      const searchKey = searchInput.value.trim().toUpperCase();
+
+      const filtered = rawFlights.filter(f => {
+        const fNo = (f.flight_no || '').toUpperCase().trim();
+        if (!fNo.startsWith("VN")) return false;
+        const currentStatus = getPriorityStatus(f).toUpperCase();
+        if (currentStatus.includes('CANCEL')) return false;
+
+        const sched = f.scheduled || '';
+        if (f.date === selectedDate) {
+          if (sched < '03:00') return false;
+        } else if (f.date === nextDateStr) {
+          if (sched >= '03:00') return false;
+        } else {
           return false;
         }
+
+        const fDir = (f.direction || '').toUpperCase();
+        const fType = (f.flight_type || '').toUpperCase();
+        const matchDir = (fDir === currentDirection.toUpperCase());
+        const matchType = (fType === currentType.toUpperCase());
+
+        const routeText = (f.route || f.destination_or_from || '').toUpperCase();
+        const iataMatch = _resolveIata(routeText);
+        const matchSearch = !searchKey || fNo.includes(searchKey) || routeText.includes(searchKey) || iataMatch.includes(searchKey);
+
+        return matchDir && matchType && matchSearch;
       });
 
-      const _IATA = JSON.parse(atob(
-        "eyJQVSBET05HLVNIQU5HSEFJIjoiUFZHIiwiUFVET05HLVNIQU5HSEFJIjoiUFZHIiwi" +
-        "UFUgRE9ORyI6IlBWRyIsIlNIQU5HSEFJIjoiUFZHIiwiUFZHIjoiUFZHIiwiREFYSU5H" +
-        "LCBCRUlKSU5HIjoiUEtYIiwiREFYSU5HIjoiUEtYIiwiQkVJSk9ORyI6IlBLWCIsIlJF" +
-        "SUpJTkciOiJQS1giLCJQS1giOiJQS1giLCJQRUsiOiJQRUsiLCJKQUtBUlRBLiBTT0VL" +
-        "QVJOTy1IQVRUQSI6IkNHSyIsIlNPRUtBUk5PLUhBVFRBIjoiQ0dLIiwiSkFLQVJUQSI6" +
-        "IkNHSyIsIkNHSyI6IkNHSyIsIlBITk9NIFBFTkggVEVDSE8iOiJQTkgiLCJQSE5PTSBQ" +
-        "RU5IIjoiUE5IIiwiUE5IIjoiUE5IIiwiVEFJUEVJLiBUQU9ZVUFOIjoiVFBFIIiwiVEFP" +
-        "WVVBTiI6IlRQRSIsIlRBSVBFSUkiOiJUUEUiLCJUQUlQRUkiOiJUUEUiLCJUUEUiOiJU" +
-        "UEUiLCJCVU9OIE1FIFRIVU9UIjoiQk1WIiwiQlVPTiBNQSBUHVPVCI6IkJNViIsIkJN" +
-        "ViI6IkJNViIsIktVQUxBIExVTVBVUiI6IktVTCIsIktVTC1pOiJLVUwiLCJTQU4gRlJB" +
-        "TkNJU0NPIjoiU0ZPIiwiU0ZPIjoiU0ZPIiwiTFVBTkcgUFJBQkFORyI6IkxQUSIsIkxQ" +
-        "USI6IkxQUSIsIlNVVkFSTkFCSFVNSUI6IkJLSyIsIkJBTkdLT0siOiJCS0siLCJCS0si" +
-        "OiJCS0siLCJMSUVOIEtIVU9ORyI6IkRMSSIsIkRBIExBVCI6IkRMSSIsIkRBTEFUIjoi" +
-        "RExJIiwiRExJIjoiRExJIiwiUVVBTkcgTklOSCI6IlZETyIsIlZBTiBET04iOiJWRE8i" +
-        "LCJWRE8iOiJWRE8iLCJDT1BFTkhBR0VOIjoiQ1BIIiwiQ1BIIjoiQ1BIIiwiRlJBTktG" +
-        "VVJUIjoiRlJBIiwiRlJBIjoiRlJBIiwiTUVMQk9VUk5FIjoiTUVMIiwiTUVMIjoiTUVM" +
-        "IiwiU0lOR0FQT1JFIjoiU0lOIiwiQ0hBTkdJIjoiU0lOIiwiU0lOIjoiU0lOIiwiR1VB" +
-        "TkdaSE9VIjoiQ0FOIiwiQ0FOIjoiQ0FOIiwiSE9ORyBLT05HIjoiSEtHIiwiSE9OR0tP" +
-        "TkciOiJIS0ciLCJIS0ciOiJIS0ciLCJLQU9IU0lVTkciOiJLSEgiLCJLSEgiOiJLSEgi" +
-        "LCJIWURFUkFCQUQiOiJIWUQiLCJIWUQiOiJIWUQiLCJTSUVNIFJJRVAlIjoiU0FJIiwi" +
-        "U0lFTSBSSUVQIjoiU0FJIiwiU0lFTSBSRUFQIjoiU0FJIiwiU0FJIjoiU0FJIiwiUkVQ" +
-        "IjoiU0FJIiwiVklFTlRJQU5FIjoiVlRFIiwiVlRFIjoiVlRFIiwiTkhBIFRSQU5HIjoi" +
-        "Q1hSIiwiQ0FNIFJBTkgiOiJDWFIiLCJDWFIiOiJDWFIiLCJIQUkgUEhPTkciOiJIUEgi" +
-        "LCJIQUlQSE9ORyI6IkhQSCIsIkNBVCBCSSI6IkhQSCIsIkhQSCI6IkhQSCIsIlRIQU5I" +
-        "IEhPQSI6IlRIRCIsIlRITyBYVUFOIjoiVEhEIiwiVEhEIjoiVEhEIiwiRElFTiBCSUVO" +
-        "IjoiRElOIiwiRElOIjoiRElOIiwiRE9ORyBIT0kiOiJWREgiLCJWREgiOiJWREgiLCJR" +
-        "VVkgTkhPTiI6IlVJSCIsIlBIVSBDQVQiOiJVSUgiLCJVSUgiOiJVSUgiLCJQSFUgUVVP" +
-        "QyI6IlBRQyIsIlBIVVFVT0MiOiJQUUMiLCJQUUMiOiJQUUMiLCJSQUNIIEdJQSI6IlZL" +
-        "RyIsIlZLRyI6IlZLRyIsIkRFTlBBU0FSIjoiRFBTIiwiQkFMSSI6IkRQUyIsIkRQUyI6" +
-        "IkRQUyIsIk1VRU5DSEVOIjoiTVVDIiwiTVVOSUNIIjoiTVVDIiwiTVVDIjoiTVVDIiwi" +
-        "SU5DSEVPTiI6IklDTiIsIlNFT1VMIjoiSUNOIiwiSUNOIjoiSUNOIiwiRlVLVU9LQSI6" +
-        "IkZVSyIsIkZVSyI6IkZVSyIsIkNPTE9NQk8iOiJDTUIiLCJDTUIiOiJDTUIiLCJDQU4g" +
-        "VEhPIjoiVkNBIiwiQ0FOVEhPIjoiVkNBIiwiVkNBIjoiVkNBIiwiQ09OIERBTyI6IlZD" +
-        "UyIsIkNPTkRBTyI6IlZDUyIsIlZDUyI6IlZDUyIsIkNIVSBMQUkiOiJWQ0wiLCJWQ0wi" +
-        "OiJWQ0wiLCJUVVkgSE9BIjoiVEJCIiwiVEJCIjoiVEJCIiwiREEgTkFORyI6IkRBRCIs" +
-        "IkRBTkFORyI6IkRBRCIsIkRBRCI6IkRBRCIsIlBIVSBCQUkiOiJIVUkiLCJIVUUiOiJI" +
-        "VUkiLCJIVUkiOiJIVUkiLCJOQVJJVEEiOiJOUlQiLCJUT0tZTyI6Ik5SVCIsIk5SVCI6" +
-        "Ik5SVCIsIkhBTkVEQSI6IkhORCIsIkhORCI6IkhORCIsIktBTlNBSSI6IktJWCIsIk9T" +
-        "QUtBIjoiS0lYIiwiS0lYIjoiS0lYIiwiTkFHT1lBIjoiTkdPIiwiTkdPIjoiTkdPIiwi" +
-        "TUFOSUxBIjoiTU5MIiwiTU5MIjoiTU5MIiwiUEhVS0VUIjoiSEtUIiwiSEtUIjoiSEtU" +
-        "IiwiWUFOR09OIjoiUkdOIiwiUkdOIjoiUkdOIiwiTE9ORE9OIjoiTEhSIiwiTEhSIjoi" +
-        "TEhSIiwiU1lETkVZIjoiU1lEIiwiU1lEIjoiU1lEIiwiQk9NQkFZIjoiQk9NIiwiTVVN" +
-        "QkFJIjoiQk9NIiwiQk9NIjoiQk9NIiwiUExFSUtVIjoiUFhVIiwiUFhVIjoiUFhVIiwi" +
-        "Q0EgTUFVIjoiQ0FIIiwiQ0FIIjoiQ0FIIiwiSEEgTk9JIjoiSEFOIiwiSEFOT0kiOiJI" +
-        "QU4iLCJCVVNBTiI6IlBVUyIsIlBVUyI6IlBVUyIsIlBBUklTIjoiQ0RHIiwiQ0RHIjoi" +
-        "Q0RHIiwiUEVSVEgiOiJQRVIiLCJQRVIiOiJQRVIiLCJERUxISSI6IkRFTCIsIkRFTCI6" +
-        "IkRFTCIsIlZJTkhIIjoiVklJIiwiVklOIjoiVklJIiwiVklJIjoiVklJIiwiSEFOIjoi" +
-        "SEFOIn0="
-      ) ? '{"PU DONG-SHANGHAI":"PVG","PUDONG-SHANGHAI":"PVG","PU DONG":"PVG","SHANGHAI":"PVG","PVG":"PVG","DAXING, BEIJING":"PKX","DAXING":"PKX","BEIJING":"PKX","PKX":"PKX","PEK":"PEK","JAKARTA. SOEKARNO-HATTA":"CGK","SOEKARNO-HATTA":"CGK","JAKARTA":"CGK","CGK":"CGK","PHNOM PENH TECHO":"PNH","PHNOM PENH":"PNH","PNH":"PNH","TAIPEI. TAOYUAN":"TPE","TAOYUAN":"TPE","TAIPEI":"TPE","TPE":"TPE","BUON ME THUOT":"BMV","BUON MA THUOT":"BMV","BMV":"BMV","KUALA LUMPUR":"KUL","KUL":"KUL","SAN FRANCISCO":"SFO","SFO":"SFO","LUANG PRABANG":"LPQ","LPQ":"LPQ","SUVARNABHUMI":"BKK","BANGKOK":"BKK","BKK":"BKK","LIEN KHUONG":"DLI","DA LAT":"DLI","DALAT":"DLI","DLI":"DLI","QUANG NINH":"VDO","VAN DON":"VDO","VDO":"VDO","COPENHAGEN":"CPH","CPH":"CPH","FRANKFURT":"FRA","FRA":"FRA","MELBOURNE":"MEL","MEL":"MEL","SINGAPORE":"SIN","CHANGI":"SIN","SIN":"SIN","GUANGZHOU":"CAN","CAN":"CAN","HONG KONG":"HKG","HONGKONG":"HKG","HKG":"HKG","KAOHSIUNG":"KHH","KHH":"KHH","HYDERABAD":"HYD","HYD":"HYD","SIEM RIEP":"SAI","SIEM REAP":"SAI","SAI":"SAI","REP":"SAI","VIENTIANE":"VTE","VTE":"VTE","NHA TRANG":"CXR","CAM RANH":"CXR","CXR":"CXR","HAI PHONG":"HPH","HAIPHONG":"HPH","CAT BI":"HPH","HPH":"HPH","THANH HOA":"THD","THO XUAN":"THD","THD":"THD","DIEN BIEN":"DIN","DIN":"DIN","DONG HOI":"VDH","VDH":"VDH","QUY NHON":"UIH","PHU CAT":"UIH","UIH":"UIH","PHU QUOC":"PQC","PHUQUOC":"PQC","PQC":"PQC","RACH GIA":"VKG","VKG":"VKG","DENPASAR":"DPS","BALI":"DPS","DPS":"DPS","MUENCHEN":"MUC","MUNICH":"MUC","MUC":"MUC","INCHEON":"ICN","SEOUL":"ICN","ICN":"ICN","FUKUOKA":"FUK","FUK":"FUK","COLOMBO":"CMB","CMB":"CMB","CAN THO":"VCA","CANTHO":"VCA","VCA":"VCA","CON DAO":"VCS","CONDAO":"VCS","VCS":"VCS","CHU LAI":"VCL","VCL":"VCL","TUY HOA":"TBB","TBB":"TBB","DA NANG":"DAD","DANANG":"DAD","DAD":"DAD","PHU BAI":"HUI","HUE":"HUI","HUI":"HUI","NARITA":"NRT","TOKYO":"NRT","NRT":"NRT","HANEDA":"HND","HND":"HND","KANSAI":"KIX","OSAKA":"KIX","KIX":"KIX","NAGOYA":"NGO","NGO":"NGO","MANILA":"MNL","MNL":"MNL","PHUKET":"HKT","HKT":"HKT","YANGON":"RGN","RGN":"RGN","LONDON":"LHR","LHR":"LHR","SYDNEY":"SYD","SYD":"SYD","BOMBAY":"BOM","MUMBAI":"BOM","BOM":"BOM","PLEIKU":"PXU","PXU":"PXU","CA MAU":"CAH","CAH":"CAH","HA NOI":"HAN","HANOI":"HAN","BUSAN":"PUS","PUS":"PUS","PARIS":"CDG","CDG":"CDG","PERTH":"PER","PER":"PER","DELHI":"DEL","DEL":"DEL","VINH":"VII","VII":"VII","HAN":"HAN"}' : '{}');
+      filtered.sort((a, b) => {
+        const prioA = (a.date === selectedDate) ? 0 : 1;
+        const prioB = (b.date === selectedDate) ? 0 : 1;
+        if (prioA !== prioB) return prioA - prioB;
+        return (a.scheduled || '99:99').localeCompare(b.scheduled || '99:99');
+      });
 
-      const _KEYS = Object.keys(_IATA).sort((a, b) => b.length - a.length);
+      document.getElementById('flightCount').innerText = filtered.length;
 
-      function _resIata(rawCity) {
-        if (!rawCity || rawCity === '--') return '';
-        const cu = rawCity.trim().toUpperCase();
-        if (_IATA[cu]) return _IATA[cu];
-        for (const k of _KEYS) {
-          if (k.length <= 3) {
-            if (new RegExp(`\\b${k}\\b`).test(cu)) return _IATA[k];
-          } else if (cu.includes(k)) {
-            return _IATA[k];
+      const thead = document.getElementById('flightsTableHead');
+      if (currentDirection === 'Departure') {
+        thead.innerHTML = `
+          <tr class="bg-vna-dark text-white uppercase text-[10px] sm:text-xs tracking-wider border-b-2 border-vna-gold font-mono">
+            <th class="py-1.5 px-2 sm:py-2.5 sm:px-4 font-extrabold sticky top-0 bg-vna-dark z-20 text-yellow-300">FLT</th>
+            <th class="py-1.5 px-2 sm:py-2.5 sm:px-4 font-bold sticky top-0 bg-vna-dark z-20 text-white">DEST</th>
+            <th class="py-1.5 px-1 sm:py-2.5 sm:px-4 font-bold text-center sticky top-0 bg-vna-dark z-20 text-white">STD</th>
+            <th class="py-1.5 px-1 sm:py-2.5 sm:px-4 font-bold text-center sticky top-0 bg-vna-dark z-20 text-white">ETD</th>
+            <th class="py-1.5 px-1 sm:py-2.5 sm:px-4 font-bold text-center sticky top-0 bg-vna-dark z-20 text-white">GATE</th>
+            <th class="py-1.5 px-2 sm:py-2.5 sm:px-4 font-extrabold text-center sticky top-0 bg-vna-dark z-20 text-yellow-300">STATUS</th>
+          </tr>
+        `;
+      } else {
+        thead.innerHTML = `
+          <tr class="bg-vna-dark text-white uppercase text-[10px] sm:text-xs tracking-wider border-b-2 border-vna-gold font-mono">
+            <th class="py-1.5 px-2 sm:py-2.5 sm:px-4 font-extrabold sticky top-0 bg-vna-dark z-20 text-yellow-300">FLT</th>
+            <th class="py-1.5 px-2 sm:py-2.5 sm:px-4 font-bold sticky top-0 bg-vna-dark z-20 text-white">FROM</th>
+            <th class="py-1.5 px-1 sm:py-2.5 sm:px-4 font-bold text-center sticky top-0 bg-vna-dark z-20 text-white">STA</th>
+            <th class="py-1.5 px-1 sm:py-2.5 sm:px-4 font-bold text-center sticky top-0 bg-vna-dark z-20 text-white">ETA</th>
+            <th class="py-1.5 px-1 sm:py-2.5 sm:px-4 font-extrabold text-center sticky top-0 bg-vna-dark z-20 text-yellow-300">LIVE</th>
+            <th class="py-1.5 px-1 sm:py-2.5 sm:px-4 font-bold text-center sticky top-0 bg-vna-dark z-20 text-white">BELT</th>
+            <th class="py-1.5 px-2 sm:py-2.5 sm:px-4 font-extrabold text-center sticky top-0 bg-vna-dark z-20 text-yellow-300">STATUS</th>
+          </tr>
+        `;
+      }
+
+      const nowDate = new Date();
+      const currentHHMM = String(nowDate.getHours()).padStart(2, '0') + ':' + String(nowDate.getMinutes()).padStart(2, '0');
+      const isLateNight = currentHHMM < '03:00';
+      let targetRowIndex = -1;
+
+      if (currentDirection === 'Arrival') {
+        for (let i = 0; i < filtered.length; i++) {
+          const st = getPriorityStatus(filtered[i]).toUpperCase();
+          if ((st.includes('LANDING') || st.includes('APPROACH') || st.includes('ARRIVING')) && !st.includes('LANDED')) {
+            targetRowIndex = i; break;
           }
         }
-        return '';
-      }
-
-      function _fmtCity(rawCity) {
-        if (!rawCity || rawCity === '--') return '--';
-        const c = _resIata(rawCity);
-        return c ? `<span class="hidden sm:inline">${rawCity} (${c})</span><span class="sm:hidden font-mono font-bold tracking-wider text-vna-dark">${c}</span>` : rawCity;
-      }
-
-      let currentType = localStorage.getItem('vna_selected_type') || 'Domestic';
-      let currentDirection = localStorage.getItem('vna_selected_bound') || 'Departure';
-      let autoPilotEnabled = localStorage.getItem('vna_autopilot_enabled') !== 'false';
-      let rememberedSearch = localStorage.getItem('vna_search_query') || '';
-
-      let rawFlights = [];
-      let selectedDate = '';
-      let nextDateStr = '';
-      let needsInitialCenter = true;
-
-      let isSyncingNow = false;
-      let isTodayUpdating = false;
-      let isVecUpdating = false;
-      let isStatusUpdating = false;
-
-      let _d1 = [], _d2 = [], _m1 = {}, _m2 = {}, _s1 = {}, _s2 = {};
-      let _pollTimer = null;
-
-      const datePicker = document.getElementById('datePicker');
-      const searchInput = document.getElementById('searchInput');
-      const now = new Date();
-      const todayStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
-
-      const rememberedDate = localStorage.getItem('vna_selected_date') || todayStr;
-      datePicker.value = rememberedDate;
-      searchInput.value = rememberedSearch;
-
-      function updateButtonUI() {
-        document.querySelectorAll('.type-btn').forEach(b => {
-          b.className = 'type-btn flex items-center justify-center text-xs font-bold rounded-md transition text-slate-600 hover:bg-white cursor-pointer font-mono';
-        });
-        const at = document.getElementById(`btn-type-${currentType}`);
-        if (at) at.className = 'type-btn flex items-center justify-center text-xs font-bold rounded-md transition bg-vna-blue text-white shadow-xs cursor-pointer font-mono';
-
-        document.querySelectorAll('.dir-btn').forEach(b => {
-          b.className = 'dir-btn flex items-center justify-center text-xs font-bold rounded-md transition text-slate-600 hover:bg-white cursor-pointer font-mono';
-        });
-        const ad = document.getElementById(`btn-dir-${currentDirection}`);
-        if (ad) ad.className = 'dir-btn flex items-center justify-center text-xs font-bold rounded-md transition bg-vna-blue text-white shadow-xs cursor-pointer font-mono';
-      }
-
-      function calculateNextDate(dateStr) {
-        const p = dateStr.split('-');
-        const d = new Date(p[0], p[1] - 1, p[2]);
-        d.setDate(d.getDate() + 1);
-        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-      }
-
-      async function _pullStream() {
-        if (!selectedDate) return;
-        try {
-          const r = await fetch(`/api/stream?d1=${encodeURIComponent(selectedDate)}&d2=${encodeURIComponent(nextDateStr)}&_t=${Date.now()}`, { cache: 'no-store' });
-          if (!r.ok) return;
-          const p = await r.json();
-          _d1 = Array.isArray(p.a1) ? p.a1 : [];
-          _d2 = Array.isArray(p.a2) ? p.a2 : [];
-          _m1 = p.b1 || {};
-          _m2 = p.b2 || {};
-          _s1 = p.c1 || {};
-          _s2 = p.c2 || {};
-          rawFlights = [..._d1, ..._d2];
-          document.getElementById('loadingStatus').classList.add('hidden');
-          if (needsInitialCenter && rawFlights.length > 0) {
-            needsInitialCenter = false;
-            renderFlights(true);
-          } else {
-            renderFlights(false);
-          }
-        } catch (e) {
-          document.getElementById('loadingStatus').classList.add('hidden');
-        }
-      }
-
-      function listenToFlights(chosenDate) {
-        if (selectedDate !== chosenDate) {
-          _m1 = {}; _m2 = {}; _s1 = {}; _s2 = {}; _d1 = []; _d2 = [];
-          needsInitialCenter = true;
-        }
-        selectedDate = chosenDate;
-        nextDateStr = calculateNextDate(chosenDate);
-        document.getElementById('loadingStatus').classList.remove('hidden');
-        _pullStream();
-        if (_pollTimer) clearInterval(_pollTimer);
-        _pollTimer = setInterval(_pullStream, 8000);
-      }
-
-      function _inWindow(f) {
-        const fd = f.date, st = f.scheduled;
-        if (!fd || !st || st === '--:--') return false;
-        const [Y, M, D] = fd.split('-').map(Number);
-        const [h, m] = st.split(':').map(Number);
-        if (isNaN(Y) || isNaN(h)) return false;
-        const diff = (new Date(Y, M - 1, D, h, m, 0).getTime() - Date.now()) / 3600000;
-        const mh = ((f.flight_type || 'Domestic').toUpperCase() === 'DOMESTIC') ? 3.5 : 14.0;
-        return diff >= -4.0 && diff <= mh;
-      }
-
-      function _getLiveEta(f) {
-        if (!_inWindow(f)) return '--';
-        const fn = (f.flight_no || '').replace(/\s+/g, '').toUpperCase();
-        const mp = (f.date === selectedDate) ? _m1 : _m2;
-        return (mp && mp[fn] && mp[fn] !== '--') ? mp[fn] : '--';
-      }
-
-      function getPriorityStatus(f) {
-        const fn = (f.flight_no || '').replace(/\s+/g, '').toUpperCase();
-        const mp = (f.date === selectedDate) ? _s1 : _s2;
-        let sv = (mp && mp[fn]) ? mp[fn] : (f.remarks || 'Normal');
-        const nw = new Date();
-        const cts = nw.getFullYear() + '-' + String(nw.getMonth() + 1).padStart(2, '0') + '-' + String(nw.getDate()).padStart(2, '0');
-        if (f.date > cts) {
-          const up = sv.toUpperCase();
-          if (up.includes('DEPARTED') || up.includes('LANDED') || up.includes('ARRIVED') || up.includes('ARRIVAL') || up.includes('BOARDING') || up.includes('APPROACH') || up.includes('LANDING')) {
-            return (f.direction === 'Departure') ? 'Check-in open' : 'Normal';
+        if (targetRowIndex === -1) {
+          for (let i = 0; i < filtered.length; i++) {
+            const st = getPriorityStatus(filtered[i]).toUpperCase();
+            const lEta = _getLiveEta(filtered[i]);
+            if (!st.includes('LANDED') && lEta && lEta !== '--' && lEta >= currentHHMM) {
+              targetRowIndex = i; break;
+            }
           }
         }
-        return sv;
+        if (targetRowIndex === -1) {
+          for (let i = 0; i < filtered.length; i++) {
+            const f = filtered[i];
+            const st = getPriorityStatus(f).toUpperCase();
+            const schedTime = f.scheduled || '';
+            if (!st.includes('LANDED')) {
+              if (!isLateNight && f.date === selectedDate && schedTime >= currentHHMM) { targetRowIndex = i; break; }
+              else if (isLateNight && f.date === nextDateStr && schedTime >= currentHHMM) { targetRowIndex = i; break; }
+            }
+          }
+        }
+      } else {
+        for (let i = 0; i < filtered.length; i++) {
+          const st = getPriorityStatus(filtered[i]).toUpperCase();
+          if (st.includes('BOARDING') && !st.includes('DEPARTED')) {
+            targetRowIndex = i; break;
+          }
+        }
+        if (targetRowIndex === -1) {
+          for (let i = 0; i < filtered.length; i++) {
+            const f = filtered[i];
+            const st = getPriorityStatus(f).toUpperCase();
+            const schedTime = f.scheduled || '';
+            if (!st.includes('DEPARTED')) {
+              if (!isLateNight && f.date === selectedDate && schedTime >= currentHHMM) { targetRowIndex = i; break; }
+              else if (isLateNight && f.date === nextDateStr && schedTime >= currentHHMM) { targetRowIndex = i; break; }
+            }
+          }
+        }
       }
 
-      function formatVnaStatusBadge(st) {
-        const ot = (st || 'Normal').trim(), up = ot.toUpperCase();
-        if (up.includes('BOARDING')) return `<span class="inline-block px-2 sm:px-2.5 py-0.5 rounded text-[10px] sm:text-xs font-bold bg-amber-100 text-amber-950 border border-amber-400 whitespace-nowrap">${ot}</span>`;
-        if (up.includes('DEPARTED') || up.includes('LANDED') || up.includes('ARRIVED')) return `<span class="inline-block px-2 sm:px-2.5 py-0.5 rounded text-[10px] sm:text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300 whitespace-nowrap">${ot}</span>`;
-        if (up.includes('CHECK-IN')) return `<span class="inline-block px-2 sm:px-2.5 py-0.5 rounded text-[10px] sm:text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-300 whitespace-nowrap">${ot}</span>`;
-        if (up.includes('WAITING')) return `<span class="inline-block px-2 sm:px-2.5 py-0.5 rounded text-[10px] sm:text-xs font-medium bg-amber-50/70 text-amber-800 border border-amber-200 whitespace-nowrap">${ot}</span>`;
-        if (up.includes('DELAY')) return `<span class="inline-block px-2 sm:px-2.5 py-0.5 rounded text-[10px] sm:text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-300 whitespace-nowrap">${ot}</span>`;
-        if (up.includes('LANDING') || up.includes('APPROACH')) return `<span class="inline-block px-2 sm:px-2.5 py-0.5 rounded text-[10px] sm:text-xs font-bold bg-sky-100 text-sky-900 border border-sky-400 whitespace-nowrap animate-pulse">${ot}</span>`;
-        return `<span class="inline-block px-2 sm:px-2 py-0.5 rounded text-[10px] sm:text-xs font-medium text-slate-700 border border-slate-200 whitespace-nowrap">${ot}</span>`;
+      if (targetRowIndex === -1 && filtered.length > 0) targetRowIndex = 0;
+
+      const tbody = document.getElementById('flightsTableBody');
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        document.getElementById('emptyMessage').classList.remove('hidden');
+        return;
       }
+      document.getElementById('emptyMessage').classList.add('hidden');
 
-      function renderFlights(shouldCenter = false) {
-        const sk = searchInput.value.trim().toUpperCase();
-        const filtered = rawFlights.filter(f => {
-          const fn = (f.flight_no || '').toUpperCase().trim();
-          if (!fn.startsWith("VN")) return false;
-          if (getPriorityStatus(f).toUpperCase().includes('CANCEL')) return false;
-          const sc = f.scheduled || '';
-          if (f.date === selectedDate) { if (sc < '03:00') return false; }
-          else if (f.date === nextDateStr) { if (sc >= '03:00') return false; }
-          else return false;
+      let rowsHtml = '';
+      filtered.forEach((f, idx) => {
+        const isNextDayFlight = (f.date === nextDateStr);
+        const isCurrentFocus = (idx === targetRowIndex);
+        const finalStatus = getPriorityStatus(f);
+        const isBoarding = finalStatus.toUpperCase().includes('BOARDING');
+        const rawCityName = f.route || f.destination_or_from || '--';
+        const formattedCityHtml = _fmtCity(rawCityName);
 
-          const md = ((f.direction || '').toUpperCase() === currentDirection.toUpperCase());
-          const mt = ((f.flight_type || '').toUpperCase() === currentType.toUpperCase());
-          const rt = (f.route || f.destination_or_from || '').toUpperCase();
-          const im = _resIata(rt);
-          const ms = !sk || fn.includes(sk) || rt.includes(sk) || im.includes(sk);
-          return md && mt && ms;
-        });
+        let trClass = "hover:bg-slate-50/90 transition-colors border-b border-slate-300";
+        if (isBoarding) {
+          trClass = "vna-boarding-row font-medium border-b border-slate-300";
+        } else if (isCurrentFocus) {
+          trClass = "bg-amber-50/60 border-l-4 border-l-vna-gold hover:bg-slate-50 transition border-b border-slate-300";
+        }
 
-        filtered.sort((a, b) => {
-          const pa = (a.date === selectedDate) ? 0 : 1, pb = (b.date === selectedDate) ? 0 : 1;
-          if (pa !== pb) return pa - pb;
-          return (a.scheduled || '99:99').localeCompare(b.scheduled || '99:99');
-        });
+        const trId = isCurrentFocus ? 'id="currentFocusFlight"' : '';
+        const timeBadge = isNextDayFlight ? `<span class="text-[9px] sm:text-[11px] text-sky-600 font-bold ml-0.5 font-mono">(+1)</span>` : '';
 
-        document.getElementById('flightCount').innerText = filtered.length;
+        const liveEtaVal = _getLiveEta(f);
+        const liveEtaCell = (liveEtaVal !== '--')
+          ? `<span class="font-mono font-bold text-sky-800 bg-sky-100 px-1.5 py-0.5 rounded text-[10px] sm:text-xs border border-sky-300">${liveEtaVal}</span>`
+          : `<span class="font-mono text-slate-400 text-[10px] sm:text-xs">--:--</span>`;
 
-        const thead = document.getElementById('flightsTableHead');
+        const statusBadgeHtml = formatVnaStatusBadge(finalStatus);
+
         if (currentDirection === 'Departure') {
-          thead.innerHTML = `<tr class="bg-vna-dark text-white uppercase text-[10px] sm:text-xs tracking-wider border-b-2 border-vna-gold font-mono"><th class="py-1.5 px-2 sm:py-2.5 sm:px-4 font-extrabold sticky top-0 bg-vna-dark z-20 text-yellow-300">FLT</th><th class="py-1.5 px-2 sm:py-2.5 sm:px-4 font-bold sticky top-0 bg-vna-dark z-20 text-white">DEST</th><th class="py-1.5 px-1 sm:py-2.5 sm:px-4 font-bold text-center sticky top-0 bg-vna-dark z-20 text-white">STD</th><th class="py-1.5 px-1 sm:py-2.5 sm:px-4 font-bold text-center sticky top-0 bg-vna-dark z-20 text-white">ETD</th><th class="py-1.5 px-1 sm:py-2.5 sm:px-4 font-bold text-center sticky top-0 bg-vna-dark z-20 text-white">GATE</th><th class="py-1.5 px-2 sm:py-2.5 sm:px-4 font-extrabold text-center sticky top-0 bg-vna-dark z-20 text-yellow-300">STATUS</th></tr>`;
+          rowsHtml += `
+            <tr ${trId} class="${trClass}">
+              <td class="py-1 px-2 sm:py-2 sm:px-4 font-bold text-vna-blue font-mono whitespace-nowrap">${f.flight_no}</td>
+              <td class="py-1 px-2 sm:py-2 sm:px-4 font-bold text-slate-800 whitespace-nowrap">${formattedCityHtml}</td>
+              <td class="py-1 px-1 sm:py-2 sm:px-4 text-center font-mono font-bold text-slate-800 whitespace-nowrap">${f.scheduled || '--:--'}${timeBadge}</td>
+              <td class="py-1 px-1 sm:py-2 sm:px-4 text-center font-mono font-semibold ${f.estimated && f.estimated !== f.scheduled ? 'text-amber-600 font-bold' : 'text-slate-600'} whitespace-nowrap">${f.estimated || '--:--'}</td>
+              <td class="py-1 px-1 sm:py-2 sm:px-4 text-center whitespace-nowrap">
+                <span class="px-1.5 py-0.5 bg-slate-100 font-bold font-mono text-[10px] sm:text-xs rounded border border-slate-300">${f.gate || '--'}</span>
+              </td>
+              <td class="py-1 px-2 sm:py-2 sm:px-4 text-center whitespace-nowrap">${statusBadgeHtml}</td>
+            </tr>
+          `;
         } else {
-          thead.innerHTML = `<tr class="bg-vna-dark text-white uppercase text-[10px] sm:text-xs tracking-wider border-b-2 border-vna-gold font-mono"><th class="py-1.5 px-2 sm:py-2.5 sm:px-4 font-extrabold sticky top-0 bg-vna-dark z-20 text-yellow-300">FLT</th><th class="py-1.5 px-2 sm:py-2.5 sm:px-4 font-bold sticky top-0 bg-vna-dark z-20 text-white">FROM</th><th class="py-1.5 px-1 sm:py-2.5 sm:px-4 font-bold text-center sticky top-0 bg-vna-dark z-20 text-white">STA</th><th class="py-1.5 px-1 sm:py-2.5 sm:px-4 font-bold text-center sticky top-0 bg-vna-dark z-20 text-white">ETA</th><th class="py-1.5 px-1 sm:py-2.5 sm:px-4 font-extrabold text-center sticky top-0 bg-vna-dark z-20 text-yellow-300">LIVE</th><th class="py-1.5 px-1 sm:py-2.5 sm:px-4 font-bold text-center sticky top-0 bg-vna-dark z-20 text-white">BELT</th><th class="py-1.5 px-2 sm:py-2.5 sm:px-4 font-extrabold text-center sticky top-0 bg-vna-dark z-20 text-yellow-300">STATUS</th></tr>`;
+          rowsHtml += `
+            <tr ${trId} class="${trClass}">
+              <td class="py-1 px-2 sm:py-2 sm:px-4 font-bold text-vna-blue font-mono whitespace-nowrap">${f.flight_no}</td>
+              <td class="py-1 px-2 sm:py-2 sm:px-4 font-bold text-slate-800 whitespace-nowrap">${formattedCityHtml}</td>
+              <td class="py-1 px-1 sm:py-2 sm:px-4 text-center font-mono font-bold text-slate-800 whitespace-nowrap">${f.scheduled || '--:--'}${timeBadge}</td>
+              <td class="py-1 px-1 sm:py-2 sm:px-4 text-center font-mono font-semibold ${f.estimated && f.estimated !== f.scheduled ? 'text-amber-600 font-bold' : 'text-slate-600'} whitespace-nowrap">${f.estimated || '--:--'}</td>
+              <td class="py-1 px-1 sm:py-2 sm:px-4 text-center whitespace-nowrap">${liveEtaCell}</td>
+              <td class="py-1 px-1 sm:py-2 sm:px-4 text-center whitespace-nowrap">
+                <span class="px-1.5 py-0.5 bg-slate-100 font-bold font-mono text-[10px] sm:text-xs rounded border border-slate-300">${f.belt || '--'}</span>
+              </td>
+              <td class="py-1 px-2 sm:py-2 sm:px-4 text-center whitespace-nowrap">${statusBadgeHtml}</td>
+            </tr>
+          `;
         }
-
-        const nd = new Date();
-        const chm = String(nd.getHours()).padStart(2, '0') + ':' + String(nd.getMinutes()).padStart(2, '0');
-        const iln = chm < '03:00';
-        let tri = -1;
-
-        if (currentDirection === 'Arrival') {
-          for (let i = 0; i < filtered.length; i++) {
-            const st = getPriorityStatus(filtered[i]).toUpperCase();
-            if ((st.includes('LANDING') || st.includes('APPROACH') || st.includes('ARRIVING')) && !st.includes('LANDED')) { tri = i; break; }
-          }
-          if (tri === -1) {
-            for (let i = 0; i < filtered.length; i++) {
-              const st = getPriorityStatus(filtered[i]).toUpperCase(), le = _getLiveEta(filtered[i]);
-              if (!st.includes('LANDED') && le && le !== '--' && le >= chm) { tri = i; break; }
-            }
-          }
-          if (tri === -1) {
-            for (let i = 0; i < filtered.length; i++) {
-              const f = filtered[i], st = getPriorityStatus(f).toUpperCase(), sc = f.scheduled || '';
-              if (!st.includes('LANDED')) {
-                if (!iln && f.date === selectedDate && sc >= chm) { tri = i; break; }
-                else if (iln && f.date === nextDateStr && sc >= chm) { tri = i; break; }
-              }
-            }
-          }
-        } else {
-          for (let i = 0; i < filtered.length; i++) {
-            const st = getPriorityStatus(filtered[i]).toUpperCase();
-            if (st.includes('BOARDING') && !st.includes('DEPARTED')) { tri = i; break; }
-          }
-          if (tri === -1) {
-            for (let i = 0; i < filtered.length; i++) {
-              const f = filtered[i], st = getPriorityStatus(f).toUpperCase(), sc = f.scheduled || '';
-              if (!st.includes('DEPARTED')) {
-                if (!iln && f.date === selectedDate && sc >= chm) { tri = i; break; }
-                else if (iln && f.date === nextDateStr && sc >= chm) { tri = i; break; }
-              }
-            }
-          }
-        }
-
-        if (tri === -1 && filtered.length > 0) tri = 0;
-
-        const tbody = document.getElementById('flightsTableBody');
-        if (filtered.length === 0) {
-          tbody.innerHTML = '';
-          document.getElementById('emptyMessage').classList.remove('hidden');
-          return;
-        }
-        document.getElementById('emptyMessage').classList.add('hidden');
-
-        let rh = '';
-        filtered.forEach((f, idx) => {
-          const ind = (f.date === nextDateStr), icf = (idx === tri);
-          const fs = getPriorityStatus(f), ib = fs.toUpperCase().includes('BOARDING');
-          const fch = _fmtCity(f.route || f.destination_or_from || '--');
-
-          let tc = "hover:bg-slate-50/90 transition-colors border-b border-slate-300";
-          if (ib) tc = "vna-boarding-row font-medium border-b border-slate-300";
-          else if (icf) tc = "bg-amber-50/60 border-l-4 border-l-vna-gold hover:bg-slate-50 transition border-b border-slate-300";
-
-          const tid = icf ? 'id="currentFocusFlight"' : '';
-          const tb = ind ? `<span class="text-[9px] sm:text-[11px] text-sky-600 font-bold ml-0.5 font-mono">(+1)</span>` : '';
-          const lev = _getLiveEta(f);
-          const lec = (lev !== '--')
-            ? `<span class="font-mono font-bold text-sky-800 bg-sky-100 px-1.5 py-0.5 rounded text-[10px] sm:text-xs border border-sky-300">${lev}</span>`
-            : `<span class="font-mono text-slate-400 text-[10px] sm:text-xs">--:--</span>`;
-          const sbh = formatVnaStatusBadge(fs);
-
-          if (currentDirection === 'Departure') {
-            rh += `<tr ${tid} class="${tc}"><td class="py-1 px-2 sm:py-2 sm:px-4 font-bold text-vna-blue font-mono whitespace-nowrap">${f.flight_no}</td><td class="py-1 px-2 sm:py-2 sm:px-4 font-bold text-slate-800 whitespace-nowrap">${fch}</td><td class="py-1 px-1 sm:py-2 sm:px-4 text-center font-mono font-bold text-slate-800 whitespace-nowrap">${f.scheduled || '--:--'}${tb}</td><td class="py-1 px-1 sm:py-2 sm:px-4 text-center font-mono font-semibold ${f.estimated && f.estimated !== f.scheduled ? 'text-amber-600 font-bold' : 'text-slate-600'} whitespace-nowrap">${f.estimated || '--:--'}</td><td class="py-1 px-1 sm:py-2 sm:px-4 text-center whitespace-nowrap"><span class="px-1.5 py-0.5 bg-slate-100 font-bold font-mono text-[10px] sm:text-xs rounded border border-slate-300">${f.gate || '--'}</span></td><td class="py-1 px-2 sm:py-2 sm:px-4 text-center whitespace-nowrap">${sbh}</td></tr>`;
-          } else {
-            rh += `<tr ${tid} class="${tc}"><td class="py-1 px-2 sm:py-2 sm:px-4 font-bold text-vna-blue font-mono whitespace-nowrap">${f.flight_no}</td><td class="py-1 px-2 sm:py-2 sm:px-4 font-bold text-slate-800 whitespace-nowrap">${fch}</td><td class="py-1 px-1 sm:py-2 sm:px-4 text-center font-mono font-bold text-slate-800 whitespace-nowrap">${f.scheduled || '--:--'}${tb}</td><td class="py-1 px-1 sm:py-2 sm:px-4 text-center font-mono font-semibold ${f.estimated && f.estimated !== f.scheduled ? 'text-amber-600 font-bold' : 'text-slate-600'} whitespace-nowrap">${f.estimated || '--:--'}</td><td class="py-1 px-1 sm:py-2 sm:px-4 text-center whitespace-nowrap">${lec}</td><td class="py-1 px-1 sm:py-2 sm:px-4 text-center whitespace-nowrap"><span class="px-1.5 py-0.5 bg-slate-100 font-bold font-mono text-[10px] sm:text-xs rounded border border-slate-300">${f.belt || '--'}</span></td><td class="py-1 px-2 sm:py-2 sm:px-4 text-center whitespace-nowrap">${sbh}</td></tr>`;
-          }
-        });
-
-        tbody.innerHTML = rh;
-
-        if (shouldCenter) {
-          setTimeout(() => {
-            const fr = document.getElementById('currentFocusFlight');
-            if (fr) fr.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          }, 250);
-        }
-      }
-
-      datePicker.addEventListener('change', (e) => {
-        localStorage.setItem('vna_selected_date', e.target.value);
-        listenToFlights(e.target.value);
       });
 
-      searchInput.addEventListener('input', () => {
-        localStorage.setItem('vna_search_query', searchInput.value);
-        renderFlights(false);
-      });
+      tbody.innerHTML = rowsHtml;
 
-      window.setDirection = (dir) => {
-        if (currentDirection === dir) return;
-        currentDirection = dir;
-        localStorage.setItem('vna_selected_bound', dir);
-        updateButtonUI();
-        renderFlights(true);
-      };
-
-      window.setType = (type) => {
-        if (currentType === type) return;
-        currentType = type;
-        localStorage.setItem('vna_selected_type', type);
-        updateButtonUI();
-        renderFlights(true);
-      };
-
-      const _ep1 = atob("L2FwaS9yZWZyZXNoLWZyMjQ=");
-      const _ep2 = atob("L2FwaS9yZWZyZXNoLXN0YXR1cw==");
-      const _ep3 = atob("L2FwaS9yZWZyZXNo");
-
-      window.triggerSyncNow = async () => {
-        const btn = document.getElementById('btnSyncNow');
-        const icon = document.getElementById('syncIcon');
-        const text = document.getElementById('syncText');
-        if (btn.disabled || isSyncingNow) return;
-
-        isSyncingNow = true;
-        btn.disabled = true;
-        btn.classList.add('opacity-75', 'cursor-not-allowed');
-        icon.classList.add('fa-spin');
-        text.innerText = 'SYNC...';
-
-        try {
-          await Promise.allSettled([
-            fetch(_ep1, { method: 'POST' }),
-            fetch(_ep2, { method: 'POST' })
-          ]);
-          let cd = 30;
-          const tm = setInterval(() => {
-            cd--;
-            if (cd > 0) {
-              text.innerText = `SYNC (${cd}s)`;
-              if (cd % 6 === 0) _pullStream();
-            } else {
-              clearInterval(tm);
-              btn.disabled = false;
-              isSyncingNow = false;
-              btn.classList.remove('opacity-75', 'cursor-not-allowed');
-              icon.classList.remove('fa-spin');
-              text.innerText = 'SYNC';
-              _pullStream();
-            }
-          }, 1000);
-        } catch (err) {
-          btn.disabled = false;
-          isSyncingNow = false;
-          btn.classList.remove('opacity-75', 'cursor-not-allowed');
-          icon.classList.remove('fa-spin');
-          text.innerText = 'SYNC';
-        }
-      };
-
-      window.triggerRefreshToday = async () => {
-        if (isTodayUpdating) return;
-        isTodayUpdating = true;
-        try { await fetch(_ep3, { method: 'POST' }); } catch (e) {}
-        setTimeout(() => { isTodayUpdating = false; }, 80000);
-      };
-
-      window.triggerRefreshVec = async () => {
-        if (isVecUpdating) return;
-        isVecUpdating = true;
-        try { await fetch(_ep1, { method: 'POST' }); } catch (e) {}
-        setTimeout(() => { isVecUpdating = false; }, 25000);
-      };
-
-      window.triggerRefreshStatus = async () => {
-        if (isStatusUpdating) return;
-        isStatusUpdating = true;
-        try { await fetch(_ep2, { method: 'POST' }); } catch (e) {}
-        setTimeout(() => { isStatusUpdating = false; }, 35000);
-      };
-
-      let autoSec = 0;
-      function updateAutoPilotUI() {
-        const btn = document.getElementById('btnAutoPilot');
-        const dot = document.getElementById('autoPilotDot');
-        const txt = document.getElementById('autoPilotText');
-        if (autoPilotEnabled) {
-          btn.className = "inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 active:scale-95 transition cursor-pointer font-mono";
-          dot.className = "w-2 h-2 mr-1.5 bg-emerald-400 rounded-full animate-pulse shadow-[0_0_8px_#34d399]";
-          txt.innerText = "AUTO";
-        } else {
-          btn.className = "inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-700/50 text-slate-400 border border-slate-600 hover:bg-slate-700 active:scale-95 transition cursor-pointer font-mono";
-          dot.className = "w-2 h-2 mr-1.5 bg-slate-400 rounded-full";
-          txt.innerText = "OFF";
-        }
+      if (shouldCenter) {
+        setTimeout(() => {
+          const focusRow = document.getElementById('currentFocusFlight');
+          if (focusRow) focusRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 250);
       }
+    }
 
-      window.toggleAutoPilot = () => {
-        autoPilotEnabled = !autoPilotEnabled;
-        localStorage.setItem('vna_autopilot_enabled', autoPilotEnabled ? 'true' : 'false');
-        updateAutoPilotUI();
-      };
+    datePicker.addEventListener('change', (e) => {
+      localStorage.setItem('vna_selected_date', e.target.value);
+      listenToFlights(e.target.value);
+    });
 
-      setInterval(() => {
-        if (!autoPilotEnabled) return;
-        autoSec++;
-        if (autoSec % 60 === 0 && !isStatusUpdating) window.triggerRefreshStatus();
-        if ((autoSec + 20) % 180 === 0 && !isVecUpdating) window.triggerRefreshVec();
-        if ((autoSec + 40) % 600 === 0 && !isTodayUpdating) window.triggerRefreshToday();
-      }, 1000);
+    searchInput.addEventListener('input', () => {
+      localStorage.setItem('vna_search_query', searchInput.value);
+      renderFlights(false);
+    });
 
+    window.setDirection = (dir) => {
+      if (currentDirection === dir) return;
+      currentDirection = dir;
+      localStorage.setItem('vna_selected_bound', dir);
       updateButtonUI();
+      renderFlights(true);
+    };
+
+    window.setType = (type) => {
+      if (currentType === type) return;
+      currentType = type;
+      localStorage.setItem('vna_selected_type', type);
+      updateButtonUI();
+      renderFlights(true);
+    };
+
+    window.triggerSyncNow = async () => {
+      const btn = document.getElementById('btnSyncNow');
+      const icon = document.getElementById('syncIcon');
+      const text = document.getElementById('syncText');
+      if (btn.disabled || isSyncingNow) return;
+
+      isSyncingNow = true;
+      btn.disabled = true;
+      btn.classList.add('opacity-75', 'cursor-not-allowed');
+      icon.classList.add('fa-spin');
+      text.innerText = 'SYNC...';
+
+      try {
+        await Promise.allSettled([
+          fetch('/api/refresh-fr24', { method: 'POST' }),
+          fetch('/api/refresh-status', { method: 'POST' })
+        ]);
+        let countdown = 30;
+        const timer = setInterval(() => {
+          countdown--;
+          if (countdown > 0) {
+            text.innerText = `SYNC (${countdown}s)`;
+          } else {
+            clearInterval(timer);
+            btn.disabled = false;
+            isSyncingNow = false;
+            btn.classList.remove('opacity-75', 'cursor-not-allowed');
+            icon.classList.remove('fa-spin');
+            text.innerText = 'SYNC';
+          }
+        }, 1000);
+      } catch (err) {
+        btn.disabled = false;
+        isSyncingNow = false;
+        btn.classList.remove('opacity-75', 'cursor-not-allowed');
+        icon.classList.remove('fa-spin');
+        text.innerText = 'SYNC';
+      }
+    };
+
+    window.triggerRefreshToday = async () => {
+      if (isTodayUpdating) return;
+      isTodayUpdating = true;
+      try { await fetch('/api/refresh', { method: 'POST' }); } catch (e) {}
+      setTimeout(() => { isTodayUpdating = false; }, 80000);
+    };
+
+    window.triggerRefreshVec = async () => {
+      if (isVecUpdating) return;
+      isVecUpdating = true;
+      try { await fetch('/api/refresh-fr24', { method: 'POST' }); } catch (e) {}
+      setTimeout(() => { isVecUpdating = false; }, 25000);
+    };
+
+    window.triggerRefreshStatus = async () => {
+      if (isStatusUpdating) return;
+      isStatusUpdating = true;
+      try { await fetch('/api/refresh-status', { method: 'POST' }); } catch (e) {}
+      setTimeout(() => { isStatusUpdating = false; }, 35000);
+    };
+
+    let autoSec = 0;
+    function updateAutoPilotUI() {
+      const btn = document.getElementById('btnAutoPilot');
+      const dot = document.getElementById('autoPilotDot');
+      const txt = document.getElementById('autoPilotText');
+      if (autoPilotEnabled) {
+        btn.className = "inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 active:scale-95 transition cursor-pointer font-mono";
+        dot.className = "w-2 h-2 mr-1.5 bg-emerald-400 rounded-full animate-pulse shadow-[0_0_8px_#34d399]";
+        txt.innerText = "AUTO";
+      } else {
+        btn.className = "inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-700/50 text-slate-400 border border-slate-600 hover:bg-slate-700 active:scale-95 transition cursor-pointer font-mono";
+        dot.className = "w-2 h-2 mr-1.5 bg-slate-400 rounded-full";
+        txt.innerText = "OFF";
+      }
+    }
+
+    window.toggleAutoPilot = () => {
+      autoPilotEnabled = !autoPilotEnabled;
+      localStorage.setItem('vna_autopilot_enabled', autoPilotEnabled ? 'true' : 'false');
       updateAutoPilotUI();
-      listenToFlights(rememberedDate);
-    })();
+    };
+
+    setInterval(() => {
+      if (!autoPilotEnabled) return;
+      autoSec++;
+      if (autoSec % 60 === 0 && !isStatusUpdating) window.triggerRefreshStatus();
+      if ((autoSec + 20) % 180 === 0 && !isVecUpdating) window.triggerRefreshVec();
+      if ((autoSec + 40) % 600 === 0 && !isTodayUpdating) window.triggerRefreshToday();
+    }, 1000);
+
+    updateButtonUI();
+    updateAutoPilotUI();
+    listenToFlights(rememberedDate);
   </script>
 </body>
 </html>
