@@ -36,6 +36,19 @@ _CFG = json.loads(base64.b64decode(
     b"cyI6ICJsaXZlX3N0YXR1c2VzIn0="
 ).decode("utf-8"))
 
+_DEP_ONLY_KW = ["DEPARTED", "BOARDING", "TAKE OFF", "CHECK-IN", "GATE CLOSED", "FINAL CALL"]
+_ARR_ONLY_KW = ["LANDED", "LANDING", "ARRIVED", "ARRIVAL", "APPROACH"]
+
+def _is_valid_dir_remark(rem, s_dir):
+    ru = (rem or "").upper()
+    if s_dir == "Arrival":
+        for k in _DEP_ONLY_KW:
+            if k in ru: return False
+    elif s_dir == "Departure":
+        for k in _ARR_ONLY_KW:
+            if k in ru: return False
+    return True
+
 def _0x10():
     sa = os.environ.get("FIREBASE_SERVICE_ACCOUNT")
     if not sa:
@@ -215,7 +228,26 @@ def _0x19(rem, s_dir):
 def _0x20(d, res_map, tz, is_st=False):
     ref = db.reference(f"{_CFG['b_ds']}/{d}")
     ex_d = ref.get()
-    ex_l = ex_d.get("flights", []) if (ex_d and isinstance(ex_d, dict)) else []
+    raw_ex_l = ex_d.get("flights", []) if (ex_d and isinstance(ex_d, dict)) else []
+
+    # LỌC SẠCH MỌI CHUYẾN BAY BỊ TRỘN SAI CHIỀU (ĐI LẪN VÀO ĐẾN HOẶC RỖNG ROUTE) TRONG KHO HIỆN TẠI
+    ex_l = []
+    seen_keys = set()
+    for it in raw_ex_l:
+        sd = it.get("direction", "")
+        st = it.get("flight_type", "")
+        fn = (it.get("flight_no") or "").replace(" ", "").upper()
+        rt = (it.get("route") or it.get("destination_or_from") or "").strip()
+        rm = it.get("remarks", "Normal")
+        if not fn or not rt or rt == "--":
+            continue
+        if not _is_valid_dir_remark(rm, sd):
+            continue
+        k = (sd, st, fn, it.get("scheduled", ""))
+        if k not in seen_keys:
+            seen_keys.add(k)
+            ex_l.append(it)
+
     ls_ref = db.reference(f"{_CFG['b_ls']}/{d}")
     ls_map = ls_ref.get()
     if not isinstance(ls_map, dict): ls_map = {}
@@ -230,19 +262,17 @@ def _0x20(d, res_map, tz, is_st=False):
         for (sd, st), fl in res_map.items():
             for f in fl:
                 fn = (f.get("flight_no") or "").replace(" ", "").upper()
-                if fn:
+                rm = f.get("remarks", "Normal")
+                if fn and _is_valid_dir_remark(rm, sd):
                     flook[(sd, st, fn)] = f
-                    rm = f.get("remarks", "Normal")
                     if rm != "Normal" or fn not in ls_map:
                         st_up[fn] = rm
 
         cnt = 0
-        ex_keys = set()
         for it in ex_l:
             sd, st = it.get("direction"), it.get("flight_type")
             fn = (it.get("flight_no") or "").replace(" ", "").upper()
             k = (sd, st, fn)
-            ex_keys.add(k)
             if k in flook:
                 nf = flook[k]
                 if nf.get("estimated") and nf.get("estimated") != "--:--":
@@ -255,18 +285,14 @@ def _0x20(d, res_map, tz, is_st=False):
                 nrem = (nf.get("remarks") or "Normal").strip()
                 if sd == "Departure" and "DEPARTED" in orem and "DEPARTED" not in nrem.upper(): continue
                 if sd == "Arrival" and "LANDED" in orem and "LANDED" not in nrem.upper(): continue
-                it["remarks"] = nrem
-                cnt += 1
-
-        for k, nf in flook.items():
-            if k not in ex_keys:
-                ex_l.append(nf)
-                cnt += 1
+                if _is_valid_dir_remark(nrem, sd):
+                    it["remarks"] = nrem
+                    cnt += 1
 
         ref.set({"date": d, "flights": ex_l, "updated_at": n_vn.strftime("%Y-%m-%d %H:%M:%S")})
         if st_up and d == t_str:
             ls_ref.update(st_up)
-        print(f"[SYS-CORE] Delta sync [{d}]: {cnt} records updated.")
+        print(f"[SYS-CORE] Delta sync [{d}]: {cnt} records updated (Clean total: {len(ex_l)}).")
         return
 
     up_secs = set(res_map.keys())
@@ -278,12 +304,14 @@ def _0x20(d, res_map, tz, is_st=False):
         for f in fl:
             fn = (f.get("flight_no") or "").replace(" ", "").upper()
             sch = f.get("scheduled", "--:--")
+            if not _is_valid_dir_remark(f.get("remarks"), sd):
+                continue
             if is_fut:
                 f["remarks"] = _0x19(f.get("remarks"), sd)
             else:
                 cr = (f.get("remarks") or "Normal").strip()
                 pst = ls_map.get(fn)
-                if pst:
+                if pst and _is_valid_dir_remark(pst, sd):
                     try:
                         fdt = tz.localize(datetime.strptime(f"{d} {sch}", "%Y-%m-%d %H:%M"))
                         if fdt <= n_vn:
@@ -389,9 +417,9 @@ async def _0x23(page, sel, val):
     try:
         async with page.expect_response(lambda r: "flight-schedules" in r.url and r.request.method == "POST", timeout=15000):
             await page.select_option(sel, value=val)
-        await asyncio.sleep(1.5)
+        await asyncio.sleep(2.0)
     except Exception:
-        await asyncio.sleep(1.8)
+        await asyncio.sleep(2.2)
 
 async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
     s_o, s_s, s_t, s_d = _CFG["s_orig"], _CFG["s_stn"], _CFG["s_trp"], _CFG["s_dt"]
@@ -414,15 +442,25 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
             if sec["s"] != "DOM": await _0x23(page, s_s, sec["s"])
             if sec["t"] != "D": await _0x23(page, s_t, sec["t"])
 
-            for _ in range(3):
+            # KHÓA KIỂM TRA TIÊU ĐỀ CỘT: Bắt buộc bảng Arrival phải có cột 'from', bảng Departure phải có cột 'destination'
+            valid_table_header = False
+            for _ in range(4):
                 ths = await page.locator(".c-table1 table thead tr th, table thead tr th").all()
                 hc = [(await th.inner_text()).strip().lower() for th in ths]
-                if sec["dt"] == "Arrival" and ("destination" in hc) and ("from" not in hc):
+                if sec["dt"] == "Arrival":
+                    if "from" in hc and "destination" not in hc:
+                        valid_table_header = True
+                        break
                     await _0x23(page, s_t, "A")
-                elif sec["dt"] == "Departure" and ("from" in hc) and ("destination" not in hc):
-                    await _0x23(page, s_t, "D")
                 else:
-                    break
+                    if "destination" in hc and "from" not in hc:
+                        valid_table_header = True
+                        break
+                    await _0x23(page, s_t, "D")
+
+            if not valid_table_header:
+                await ctx.close()
+                continue
 
             lc = 0
             while True:
@@ -454,6 +492,14 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
             }""")
 
             hdrs = tdata.get("headers", [])
+            # Kiểm tra lần cuối trước khi đọc dòng:
+            if sec["dt"] == "Arrival" and ("from" not in hdrs or "destination" in hdrs):
+                await ctx.close()
+                continue
+            if sec["dt"] == "Departure" and ("destination" not in hdrs or "from" in hdrs):
+                await ctx.close()
+                continue
+
             rows = tdata.get("rows", [])
             s_fl = []
 
@@ -470,16 +516,21 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                         iv = True
                         fno = mvn.group(1).replace(" ", "")
                 if iv and fno:
-                    rt = cmap.get("destination", "") if sec["dt"] == "Departure" else cmap.get("from", "")
+                    rt = (cmap.get("destination", "") if sec["dt"] == "Departure" else cmap.get("from", "")).strip()
+                    if not rt:
+                        continue
                     gt = (cmap.get("gate", "--") if sec["dt"] == "Departure" else "--") or "--"
                     bt = (cmap.get("baggage belts", cmap.get("belt", "--")) if sec["dt"] == "Arrival" else "--") or "--"
                     rm = cmap.get("remarks", "Normal").strip() or "Normal"
+                    if not _is_valid_dir_remark(rm, sec["dt"]):
+                        continue
+
                     du = sec["dt"].upper()
                     sc = cmap.get("scheduled", "--:--")
 
                     if c_date == t_str:
                         est = cur_ls.get(fno)
-                        if est:
+                        if est and _is_valid_dir_remark(est, sec["dt"]):
                             try:
                                 fdt = tz.localize(datetime.strptime(f"{c_date} {sc}", "%Y-%m-%d %H:%M"))
                                 if fdt <= n_vn:
