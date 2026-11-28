@@ -48,6 +48,7 @@
 <body oncontextmenu="return false;" class="bg-slate-100 min-h-screen text-slate-800 font-sans antialiased selection:bg-vna-gold selection:text-vna-dark select-none">
 
   <div class="sticky top-0 z-50 shadow-md">
+    <!-- Header chính (Đã bỏ 2 nút SYNC & AUTO để giao diện gọn gàng tuyệt đối) -->
     <header class="bg-vna-dark text-white border-b-2 border-vna-gold px-3 py-2 sm:px-6 sm:py-2.5">
       <div class="max-w-7xl mx-auto flex items-center justify-between">
         <div class="flex items-center space-x-2 sm:space-x-3">
@@ -61,18 +62,6 @@
             </div>
             <p class="text-[10px] sm:text-xs text-sky-200 font-medium leading-tight mt-0.5">Tan Son Nhat (SGN/VVTS)</p>
           </div>
-        </div>
-        
-        <div class="flex items-center space-x-2">
-          <button id="btnSyncNow" onclick="triggerSyncNow()" class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold bg-vna-gold text-slate-900 hover:bg-vna-goldLight active:scale-95 transition shadow-xs cursor-pointer font-mono">
-            <i id="syncIcon" class="fa-solid fa-arrows-rotate mr-1.5 text-xs"></i>
-            <span id="syncText">SYNC</span>
-          </button>
-
-          <button id="btnAutoPilot" onclick="toggleAutoPilot()" title="Toggle Auto-Pilot" class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 active:scale-95 transition cursor-pointer font-mono">
-            <span id="autoPilotDot" class="w-2 h-2 mr-1.5 bg-emerald-400 rounded-full animate-pulse"></span>
-            <span id="autoPilotText">AUTO</span>
-          </button>
         </div>
       </div>
     </header>
@@ -257,7 +246,9 @@
 
     let currentType = localStorage.getItem('vna_selected_type') || 'Domestic';
     let currentDirection = localStorage.getItem('vna_selected_bound') || 'Departure';
-    let autoPilotEnabled = localStorage.getItem('vna_autopilot_enabled') !== 'false';
+    
+    // Luôn luôn bật chế độ tự động ngầm 100%
+    const autoPilotEnabled = true;
     let rememberedSearch = localStorage.getItem('vna_search_query') || '';
     
     let rawFlights = [];
@@ -265,7 +256,6 @@
     let nextDateStr = '';
     let needsInitialCenter = true;
 
-    let isSyncingNow = false;
     let isTodayUpdating = false;
     let isVecUpdating = false;
     let isStatusUpdating = false;
@@ -652,43 +642,13 @@
     };
 
     window.triggerSyncNow = async () => {
-      const btn = document.getElementById('btnSyncNow');
-      const icon = document.getElementById('syncIcon');
-      const text = document.getElementById('syncText');
-      if (btn.disabled || isSyncingNow) return;
-
-      isSyncingNow = true;
-      btn.disabled = true;
-      btn.classList.add('opacity-75', 'cursor-not-allowed');
-      icon.classList.add('fa-spin');
-      text.innerText = 'SYNC...';
-
+      if (isStatusUpdating) return;
       try {
         await Promise.allSettled([
           fetch('/api/refresh-fr24', { method: 'POST' }),
           fetch('/api/refresh-status', { method: 'POST' })
         ]);
-        let countdown = 30;
-        const timer = setInterval(() => {
-          countdown--;
-          if (countdown > 0) {
-            text.innerText = `SYNC (${countdown}s)`;
-          } else {
-            clearInterval(timer);
-            btn.disabled = false;
-            isSyncingNow = false;
-            btn.classList.remove('opacity-75', 'cursor-not-allowed');
-            icon.classList.remove('fa-spin');
-            text.innerText = 'SYNC';
-          }
-        }, 1000);
-      } catch (err) {
-        btn.disabled = false;
-        isSyncingNow = false;
-        btn.classList.remove('opacity-75', 'cursor-not-allowed');
-        icon.classList.remove('fa-spin');
-        text.innerText = 'SYNC';
-      }
+      } catch (err) {}
     };
 
     window.triggerRefreshToday = async () => {
@@ -713,26 +673,6 @@
     };
 
     let autoSec = 0;
-    function updateAutoPilotUI() {
-      const btn = document.getElementById('btnAutoPilot');
-      const dot = document.getElementById('autoPilotDot');
-      const txt = document.getElementById('autoPilotText');
-      if (autoPilotEnabled) {
-        btn.className = "inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 active:scale-95 transition cursor-pointer font-mono";
-        dot.className = "w-2 h-2 mr-1.5 bg-emerald-400 rounded-full animate-pulse shadow-[0_0_8px_#34d399]";
-        txt.innerText = "AUTO";
-      } else {
-        btn.className = "inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-700/50 text-slate-400 border border-slate-600 hover:bg-slate-700 active:scale-95 transition cursor-pointer font-mono";
-        dot.className = "w-2 h-2 mr-1.5 bg-slate-400 rounded-full";
-        txt.innerText = "OFF";
-      }
-    }
-
-    window.toggleAutoPilot = () => {
-      autoPilotEnabled = !autoPilotEnabled;
-      localStorage.setItem('vna_autopilot_enabled', autoPilotEnabled ? 'true' : 'false');
-      updateAutoPilotUI();
-    };
 
     setInterval(() => {
       if (!autoPilotEnabled) return;
@@ -743,7 +683,6 @@
     }, 1000);
 
     updateButtonUI();
-    updateAutoPilotUI();
     listenToFlights(rememberedDate);
   </script>
 </body>
