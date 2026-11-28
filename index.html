@@ -172,7 +172,6 @@
       }
     });
 
-    // Đồng hồ SGN TIME (UTC+7) chạy trực tiếp từng giây
     function _getSgnTimeStr() {
       try {
         return new Intl.DateTimeFormat('en-GB', {
@@ -200,7 +199,6 @@
       if (el) el.innerText = _getSgnTimeStr();
     }
 
-    // Tự động tính số phút Trễ (+m màu đỏ) hoặc Sớm (-m màu xanh)
     function _calcDiffBadge(schedStr, targetStr) {
       if (!schedStr || !targetStr || schedStr === '--:--' || targetStr === '--:--' || targetStr === '--') return '';
       if (schedStr === targetStr) return '';
@@ -352,6 +350,8 @@
     let isTodayUpdating = false;
     let isVecUpdating = false;
     let isStatusUpdating = false;
+    let autoSec = 0;
+    let syncCooldownTimer = null;
 
     let _u1 = null, _u2 = null, _d1 = [], _d2 = [];
     let _u3 = null, _u4 = null, _m1 = {}, _m2 = {};
@@ -685,10 +685,8 @@
         const trId = isCurrentFocus ? 'id="currentFocusFlight"' : '';
         const timeBadge = isNextDayFlight ? `<span class="text-[9px] sm:text-[11px] text-sky-600 font-bold ml-0.5 font-mono">(+1)</span>` : '';
 
-        // Nhãn tính phút Trễ/Sớm cho cột ETD/ETA
         const estDiffBadge = _calcDiffBadge(f.scheduled, f.estimated);
 
-        // Nhãn tính phút Trễ/Sớm cho cột LIVE
         const liveEtaVal = _getLiveEta(f);
         const liveDiffBadge = (liveEtaVal !== '--') ? _calcDiffBadge(f.scheduled, liveEtaVal) : '';
         const liveEtaCell = (liveEtaVal !== '--')
@@ -763,68 +761,88 @@
       renderFlights(true);
     };
 
-    window.triggerSyncNow = async () => {
+    // KHÓA LÀM MỜ NÚT SYNC 60 GIÂY & NHỚ QUA F5 + ĐỒNG BỘ AUTO-PILOT CHỐNG NGHẼN LỆNH
+    function _applySyncCooldownUI(lockUntilMs) {
       const btn = document.getElementById('btnSyncNow');
       const icon = document.getElementById('syncIcon');
       const text = document.getElementById('syncText');
-      if (btn.disabled || isSyncingNow) return;
+      if (!btn || !icon || !text) return;
 
-      isSyncingNow = true;
-      btn.disabled = true;
-      btn.classList.add('opacity-75', 'cursor-not-allowed');
-      icon.classList.add('fa-spin');
-      text.innerText = 'SYNC...';
+      if (syncCooldownTimer) clearInterval(syncCooldownTimer);
+
+      const updateTick = () => {
+        const remainSec = Math.ceil((lockUntilMs - Date.now()) / 1000);
+        if (remainSec > 0) {
+          isSyncingNow = true;
+          isStatusUpdating = true;
+          isVecUpdating = true;
+          autoSec = 0; // Reset bộ đếm AUTO để không bắn trùng lệnh khi SYNC đang chạy
+          btn.disabled = true;
+          btn.className = "inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold bg-slate-600 text-slate-300 opacity-50 cursor-not-allowed pointer-events-none transition shadow-xs font-mono";
+          icon.classList.add('fa-spin');
+          text.innerText = `SYNC (${remainSec}s)`;
+        } else {
+          clearInterval(syncCooldownTimer);
+          syncCooldownTimer = null;
+          localStorage.removeItem('vna_sync_lock_until');
+          isSyncingNow = false;
+          isStatusUpdating = false;
+          isVecUpdating = false;
+          btn.disabled = false;
+          btn.className = "inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold bg-vna-gold text-slate-900 hover:bg-vna-goldLight active:scale-95 transition shadow-xs cursor-pointer font-mono";
+          icon.classList.remove('fa-spin');
+          text.innerText = 'SYNC';
+        }
+      };
+
+      updateTick();
+      syncCooldownTimer = setInterval(updateTick, 1000);
+    }
+
+    // Kiểm tra ngay khi mở trang hoặc F5 xem có đang trong thời gian khóa 60s không
+    const savedLockUntil = Number(localStorage.getItem('vna_sync_lock_until') || 0);
+    if (savedLockUntil > Date.now()) {
+      _applySyncCooldownUI(savedLockUntil);
+    }
+
+    window.triggerSyncNow = async () => {
+      const btn = document.getElementById('btnSyncNow');
+      const currentLock = Number(localStorage.getItem('vna_sync_lock_until') || 0);
+      if (btn.disabled || isSyncingNow || currentLock > Date.now()) return;
+
+      const lockUntilMs = Date.now() + 60000; // Khóa làm mờ 60 giây
+      localStorage.setItem('vna_sync_lock_until', String(lockUntilMs));
+      _applySyncCooldownUI(lockUntilMs);
 
       try {
         await Promise.allSettled([
           fetch('/api/refresh-fr24', { method: 'POST' }),
           fetch('/api/refresh-status', { method: 'POST' })
         ]);
-        let countdown = 30;
-        const timer = setInterval(() => {
-          countdown--;
-          if (countdown > 0) {
-            text.innerText = `SYNC (${countdown}s)`;
-          } else {
-            clearInterval(timer);
-            btn.disabled = false;
-            isSyncingNow = false;
-            btn.classList.remove('opacity-75', 'cursor-not-allowed');
-            icon.classList.remove('fa-spin');
-            text.innerText = 'SYNC';
-          }
-        }, 1000);
-      } catch (err) {
-        btn.disabled = false;
-        isSyncingNow = false;
-        btn.classList.remove('opacity-75', 'cursor-not-allowed');
-        icon.classList.remove('fa-spin');
-        text.innerText = 'SYNC';
-      }
+      } catch (err) {}
     };
 
     window.triggerRefreshToday = async () => {
-      if (isTodayUpdating) return;
+      if (isTodayUpdating || isSyncingNow) return;
       isTodayUpdating = true;
       try { await fetch('/api/refresh', { method: 'POST' }); } catch (e) {}
       setTimeout(() => { isTodayUpdating = false; }, 80000);
     };
 
     window.triggerRefreshVec = async () => {
-      if (isVecUpdating) return;
+      if (isVecUpdating || isSyncingNow) return;
       isVecUpdating = true;
       try { await fetch('/api/refresh-fr24', { method: 'POST' }); } catch (e) {}
       setTimeout(() => { isVecUpdating = false; }, 25000);
     };
 
     window.triggerRefreshStatus = async () => {
-      if (isStatusUpdating) return;
+      if (isStatusUpdating || isSyncingNow) return;
       isStatusUpdating = true;
       try { await fetch('/api/refresh-status', { method: 'POST' }); } catch (e) {}
-      setTimeout(() => { isStatusUpdating = false; }, 35000);
+      setTimeout(() => { isStatusUpdating = false; }, 45000);
     };
 
-    let autoSec = 0;
     function updateAutoPilotUI() {
       const btn = document.getElementById('btnAutoPilot');
       const dot = document.getElementById('autoPilotDot');
@@ -847,7 +865,7 @@
     };
 
     setInterval(() => {
-      if (!autoPilotEnabled) return;
+      if (!autoPilotEnabled || isSyncingNow) return;
       autoSec++;
       if (autoSec % 60 === 0 && !isStatusUpdating) window.triggerRefreshStatus();
       if ((autoSec + 20) % 180 === 0 && !isVecUpdating) window.triggerRefreshVec();
