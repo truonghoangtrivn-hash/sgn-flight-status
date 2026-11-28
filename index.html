@@ -255,6 +255,19 @@
       return rawCity;
     }
 
+    const _DEP_KW = ["DEPARTED", "BOARDING", "TAKE OFF", "CHECK-IN", "GATE CLOSED", "FINAL CALL"];
+    const _ARR_KW = ["LANDED", "LANDING", "ARRIVED", "ARRIVAL", "APPROACH"];
+
+    function _isValidDirStatus(remText, dir) {
+      const ru = (remText || '').toUpperCase();
+      if (dir === 'Arrival') {
+        for (const k of _DEP_KW) { if (ru.includes(k)) return false; }
+      } else if (dir === 'Departure') {
+        for (const k of _ARR_KW) { if (ru.includes(k)) return false; }
+      }
+      return true;
+    }
+
     let currentType = localStorage.getItem('vna_selected_type') || 'Domestic';
     let currentDirection = localStorage.getItem('vna_selected_bound') || 'Departure';
     let autoPilotEnabled = localStorage.getItem('vna_autopilot_enabled') !== 'false';
@@ -394,15 +407,19 @@
 
     function getPriorityStatus(flightObj) {
       const fNo = (flightObj.flight_no || '').replace(/\s+/g, '').toUpperCase();
+      const fDir = flightObj.direction || 'Departure';
       const mapToUse = (flightObj.date === selectedDate) ? _s1 : _s2;
-      let statusVal = (mapToUse && mapToUse[fNo]) ? mapToUse[fNo] : (flightObj.remarks || 'Normal');
+      const liveCandidate = (mapToUse && mapToUse[fNo]) ? mapToUse[fNo] : null;
+      let statusVal = (liveCandidate && _isValidDirStatus(liveCandidate, fDir))
+        ? liveCandidate
+        : (flightObj.remarks || 'Normal');
 
       const nowObj = new Date();
       const currentTodayStr = nowObj.getFullYear() + '-' + String(nowObj.getMonth() + 1).padStart(2, '0') + '-' + String(nowObj.getDate()).padStart(2, '0');
       if (flightObj.date > currentTodayStr) {
         const up = statusVal.toUpperCase();
         if (up.includes('DEPARTED') || up.includes('LANDED') || up.includes('ARRIVED') || up.includes('ARRIVAL') || up.includes('BOARDING') || up.includes('APPROACH') || up.includes('LANDING')) {
-          return (flightObj.direction === 'Departure') ? 'Check-in open' : 'Normal';
+          return (fDir === 'Departure') ? 'Check-in open' : 'Normal';
         }
       }
       return statusVal;
@@ -434,12 +451,21 @@
 
     function renderFlights(shouldCenter = false) {
       const searchKey = searchInput.value.trim().toUpperCase();
+      const seenKeys = new Set();
 
       const filtered = rawFlights.filter(f => {
         const fNo = (f.flight_no || '').toUpperCase().trim();
         if (!fNo.startsWith("VN")) return false;
+
+        const routeRaw = (f.route || f.destination_or_from || '').trim();
+        if (!routeRaw || routeRaw === '--') return false;
+
+        // Chặn tuyệt đối chuyến Đi bị lẫn vào bảng Đến (và ngược lại)
+        if (!_isValidDirStatus(f.remarks, f.direction)) return false;
+
         const currentStatus = getPriorityStatus(f).toUpperCase();
         if (currentStatus.includes('CANCEL')) return false;
+        if (!_isValidDirStatus(currentStatus, f.direction)) return false;
 
         const sched = f.scheduled || '';
         if (f.date === selectedDate) {
@@ -454,12 +480,18 @@
         const fType = (f.flight_type || '').toUpperCase();
         const matchDir = (fDir === currentDirection.toUpperCase());
         const matchType = (fType === currentType.toUpperCase());
+        if (!matchDir || !matchType) return false;
 
-        const routeText = (f.route || f.destination_or_from || '').toUpperCase();
+        const routeText = routeRaw.toUpperCase();
         const iataMatch = _resolveIata(routeText);
         const matchSearch = !searchKey || fNo.includes(searchKey) || routeText.includes(searchKey) || iataMatch.includes(searchKey);
+        if (!matchSearch) return false;
 
-        return matchDir && matchType && matchSearch;
+        const uniqKey = `${f.date}_${fDir}_${fNo}_${sched}`;
+        if (seenKeys.has(uniqKey)) return false;
+        seenKeys.add(uniqKey);
+
+        return true;
       });
 
       filtered.sort((a, b) => {
