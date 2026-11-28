@@ -230,7 +230,6 @@ def _0x20(d, res_map, tz, is_st=False):
     ex_d = ref.get()
     raw_ex_l = ex_d.get("flights", []) if (ex_d and isinstance(ex_d, dict)) else []
 
-    # LỌC SẠCH MỌI CHUYẾN BAY BỊ TRỘN SAI CHIỀU (ĐI LẪN VÀO ĐẾN HOẶC RỖNG ROUTE) TRONG KHO HIỆN TẠI
     ex_l = []
     seen_keys = set()
     for it in raw_ex_l:
@@ -417,12 +416,20 @@ async def _0x23(page, sel, val):
     try:
         async with page.expect_response(lambda r: "flight-schedules" in r.url and r.request.method == "POST", timeout=15000):
             await page.select_option(sel, value=val)
-        await asyncio.sleep(2.0)
+        await asyncio.sleep(0.8)
     except Exception:
-        await asyncio.sleep(2.2)
+        await asyncio.sleep(1.2)
 
 async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
     s_o, s_s, s_t, s_d = _CFG["s_orig"], _CFG["s_stn"], _CFG["s_trp"], _CFG["s_dt"]
+
+    # Mốc dừng thông minh cho chế độ status_only (Giờ hiện tại + 3 tiếng)
+    stop_hhmm = "23:59"
+    if is_st and c_date == t_str:
+        stop_dt = n_vn + timedelta(hours=3)
+        if stop_dt.strftime("%Y-%m-%d") == t_str:
+            stop_hhmm = stop_dt.strftime("%H:%M")
+
     for _ in range(2):
         ctx = await browser.new_context(user_agent=_CFG["ua"], viewport={"width": 1440, "height": 900})
         page = await ctx.new_page()
@@ -430,19 +437,18 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
         try:
             await page.goto(_CFG["src_url"], wait_until="domcontentloaded", timeout=35000)
             await page.wait_for_selector(s_o, state="attached", timeout=20000)
-            await asyncio.sleep(0.8)
+            await asyncio.sleep(0.5)
 
             await page.evaluate(f"""(td) => {{
                 const inp = document.querySelector('{s_d}, [name$="datetimepicker1"]');
                 if (inp && inp.value !== td) inp.value = td;
             }}""", c_date)
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(0.15)
 
             await _0x23(page, s_o, "SGN")
             if sec["s"] != "DOM": await _0x23(page, s_s, sec["s"])
             if sec["t"] != "D": await _0x23(page, s_t, sec["t"])
 
-            # KHÓA KIỂM TRA TIÊU ĐỀ CỘT: Bắt buộc bảng Arrival phải có cột 'from', bảng Departure phải có cột 'destination'
             valid_table_header = False
             for _ in range(4):
                 ths = await page.locator(".c-table1 table thead tr th, table thead tr th").all()
@@ -464,8 +470,18 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
 
             lc = 0
             while True:
+                if is_st and stop_hhmm != "23:59" and lc >= 2:
+                    last_t = await page.evaluate("""() => {
+                        const rows = document.querySelectorAll('.c-table1 table tbody tr, table tbody tr');
+                        if (!rows || rows.length === 0) return '';
+                        const td = rows[rows.length - 1].querySelector('td');
+                        return td ? td.innerText.trim() : '';
+                    }""")
+                    if re.match(r"^\d{2}:\d{2}$", last_t) and last_t >= stop_hhmm and last_t >= "04:00":
+                        break
+
                 await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-                await asyncio.sleep(0.3)
+                await asyncio.sleep(0.2)
                 btn = page.locator(".c-btn1:not(.hidden):visible, span.c-btn1:not(.hidden):visible")
                 if await btn.count() > 0 and await btn.first.is_visible():
                     lc += 1
@@ -473,8 +489,8 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                         prc = await page.locator(".c-table1 table tbody tr, table tbody tr").count()
                         await btn.first.scroll_into_view_if_needed()
                         await btn.first.click(timeout=2500)
-                        for _ in range(12):
-                            await asyncio.sleep(0.25)
+                        for _ in range(10):
+                            await asyncio.sleep(0.22)
                             crc = await page.locator(".c-table1 table tbody tr, table tbody tr").count()
                             if crc > prc: break
                     except Exception:
@@ -492,7 +508,6 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
             }""")
 
             hdrs = tdata.get("headers", [])
-            # Kiểm tra lần cuối trước khi đọc dòng:
             if sec["dt"] == "Arrival" and ("from" not in hdrs or "destination" in hdrs):
                 await ctx.close()
                 continue
