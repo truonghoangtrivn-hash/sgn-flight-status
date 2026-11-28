@@ -167,76 +167,88 @@
     const _db = getDatabase(_app);
 
     const _IATA = {
-      "HA NOI": "HAN", "HANOI": "HAN", "HAN": "HAN",
-      "DA NANG": "DAD", "DANANG": "DAD", "DAD": "DAD",
-      "NHA TRANG": "CXR", "CAM RANH": "CXR", "CXR": "CXR",
-      "HAI PHONG": "HPH", "HAIPHONG": "HPH", "CAT BI": "HPH", "HPH": "HPH",
-      "VINH": "VII", "VII": "VII",
-      "HUE": "HUI", "PHU BAI": "HUI", "HUI": "HUI",
-      "PHU QUOC": "PQC", "PHUQUOC": "PQC", "PQC": "PQC",
-      "CAN THO": "VCA", "CANTHO": "VCA", "VCA": "VCA",
-      "DA LAT": "DLI", "DALAT": "DLI", "LIEN KHUONG": "DLI", "DLI": "DLI",
+      "PU DONG-SHANGHAI": "PVG", "PUDONG-SHANGHAI": "PVG", "PU DONG": "PVG", "SHANGHAI": "PVG", "PVG": "PVG",
+      "DAXING, BEIJING": "PKX", "DAXING": "PKX", "BEIJING": "PKX", "PKX": "PKX", "PEK": "PEK",
+      "JAKARTA. SOEKARNO-HATTA": "CGK", "SOEKARNO-HATTA": "CGK", "JAKARTA": "CGK", "CGK": "CGK",
+      "PHNOM PENH TECHO": "PNH", "PHNOM PENH": "PNH", "PNH": "PNH",
+      "TAIPEI. TAOYUAN": "TPE", "TAOYUAN": "TPE", "TAIPEI": "TPE", "TPE": "TPE",
       "BUON ME THUOT": "BMV", "BUON MA THUOT": "BMV", "BMV": "BMV",
-      "PLEIKU": "PXU", "PXU": "PXU",
-      "QUY NHON": "UIH", "PHU CAT": "UIH", "UIH": "UIH",
-      "THANH HOA": "THD", "THO XUAN": "THD", "THD": "THD",
-      "DONG HOI": "VDH", "VDH": "VDH",
-      "CHU LAI": "VCL", "VCL": "VCL",
-      "TUY HOA": "TBB", "TBB": "TBB",
-      "CON DAO": "VCS", "CONDAO": "VCS", "VCS": "VCS",
-      "CA MAU": "CAH", "CAH": "CAH",
-      "RACH GIA": "VKG", "VKG": "VKG",
-      "DIEN BIEN": "DIN", "DIN": "DIN",
-      "VAN DON": "VDO", "QUANG NINH": "VDO", "VDO": "VDO",
-      "TOKYO": "NRT", "NARITA": "NRT", "HANEDA": "HND", "NRT": "NRT", "HND": "HND",
-      "OSAKA": "KIX", "KANSAI": "KIX", "KIX": "KIX",
-      "NAGOYA": "NGO", "NGO": "NGO",
-      "FUKUOKA": "FUK", "FUK": "FUK",
-      "SEOUL": "ICN", "INCHEON": "ICN", "ICN": "ICN",
-      "BUSAN": "PUS", "PUS": "PUS",
-      "BANGKOK": "BKK", "SUVARNABHUMI": "BKK", "BKK": "BKK",
-      "SINGAPORE": "SIN", "CHANGI": "SIN", "SIN": "SIN",
       "KUALA LUMPUR": "KUL", "KUL": "KUL",
-      "MANILA": "MNL", "MNL": "MNL",
-      "JAKARTA": "CGK", "CGK": "CGK",
-      "DENPASAR": "DPS", "BALI": "DPS", "DPS": "DPS",
-      "PHUKET": "HKT", "HKT": "HKT",
-      "PHNOM PENH": "PNH", "PNH": "PNH", "PHNOM PENH TECHO": "PNH",
+      "SAN FRANCISCO": "SFO", "SFO": "SFO",
+      "LUANG PRABANG": "LPQ", "LPQ": "LPQ",
+      "SUVARNABHUMI": "BKK", "BANGKOK": "BKK", "BKK": "BKK",
+      "LIEN KHUONG": "DLI", "DA LAT": "DLI", "DALAT": "DLI", "DLI": "DLI",
+      "QUANG NINH": "VDO", "VAN DON": "VDO", "VDO": "VDO",
+      "COPENHAGEN": "CPH", "CPH": "CPH",
+      "FRANKFURT": "FRA", "FRA": "FRA",
+      "MELBOURNE": "MEL", "MEL": "MEL",
+      "SINGAPORE": "SIN", "CHANGI": "SIN", "SIN": "SIN",
+      "GUANGZHOU": "CAN", "CAN": "CAN",
+      "HONG KONG": "HKG", "HONGKONG": "HKG", "HKG": "HKG",
+      "KAOHSIUNG": "KHH", "KHH": "KHH",
+      "HYDERABAD": "HYD", "HYD": "HYD",
       "SIEM RIEP": "SAI", "SIEM REAP": "SAI", "SAI": "SAI", "REP": "SAI",
       "VIENTIANE": "VTE", "VTE": "VTE",
-      "LUANG PRABANG": "LPQ", "LPQ": "LPQ",
-      "YANGON": "RGN", "RGN": "RGN",
-      "TAIPEI": "TPE", "TAIPEI. TAOYUAN": "TPE", "TPE": "TPE",
-      "KAOHSIUNG": "KHH", "KHH": "KHH",
-      "HONG KONG": "HKG", "HONGKONG": "HKG", "HKG": "HKG",
-      "GUANGZHOU": "CAN", "CAN": "CAN",
-      "SHANGHAI": "PVG", "PU DONG-SHANGHAI": "PVG", "PVG": "PVG",
-      "BEIJING": "PKX", "DAXING, BEIJING": "PKX", "PKX": "PKX", "PEK": "PEK",
-      "PARIS": "CDG", "CDG": "CDG",
-      "FRANKFURT": "FRA", "FRA": "FRA",
-      "LONDON": "LHR", "LHR": "LHR",
+      "NHA TRANG": "CXR", "CAM RANH": "CXR", "CXR": "CXR",
+      "HAI PHONG": "HPH", "HAIPHONG": "HPH", "CAT BI": "HPH", "HPH": "HPH",
+      "THANH HOA": "THD", "THO XUAN": "THD", "THD": "THD",
+      "DIEN BIEN": "DIN", "DIN": "DIN",
+      "DONG HOI": "VDH", "VDH": "VDH",
+      "QUY NHON": "UIH", "PHU CAT": "UIH", "UIH": "UIH",
+      "PHU QUOC": "PQC", "PHUQUOC": "PQC", "PQC": "PQC",
+      "RACH GIA": "VKG", "VKG": "VKG",
+      "DENPASAR": "DPS", "BALI": "DPS", "DPS": "DPS",
       "MUENCHEN": "MUC", "MUNICH": "MUC", "MUC": "MUC",
-      "SAN FRANCISCO": "SFO", "SFO": "SFO",
+      "INCHEON": "ICN", "SEOUL": "ICN", "ICN": "ICN",
+      "FUKUOKA": "FUK", "FUK": "FUK",
+      "COLOMBO": "CMB", "CMB": "CMB",
+      "CAN THO": "VCA", "CANTHO": "VCA", "VCA": "VCA",
+      "CON DAO": "VCS", "CONDAO": "VCS", "VCS": "VCS",
+      "CHU LAI": "VCL", "VCL": "VCL",
+      "TUY HOA": "TBB", "TBB": "TBB",
+      "DA NANG": "DAD", "DANANG": "DAD", "DAD": "DAD",
+      "PHU BAI": "HUI", "HUE": "HUI", "HUI": "HUI",
+      "NARITA": "NRT", "TOKYO": "NRT", "NRT": "NRT",
+      "HANEDA": "HND", "HND": "HND",
+      "KANSAI": "KIX", "OSAKA": "KIX", "KIX": "KIX",
+      "NAGOYA": "NGO", "NGO": "NGO",
+      "MANILA": "MNL", "MNL": "MNL",
+      "PHUKET": "HKT", "HKT": "HKT",
+      "YANGON": "RGN", "RGN": "RGN",
+      "LONDON": "LHR", "LHR": "LHR",
       "SYDNEY": "SYD", "SYD": "SYD",
-      "MELBOURNE": "MEL", "MEL": "MEL",
+      "BOMBAY": "BOM", "MUMBAI": "BOM", "BOM": "BOM",
+      "PLEIKU": "PXU", "PXU": "PXU",
+      "CA MAU": "CAH", "CAH": "CAH",
+      "HA NOI": "HAN", "HANOI": "HAN",
+      "BUSAN": "PUS", "PUS": "PUS",
+      "PARIS": "CDG", "CDG": "CDG",
       "PERTH": "PER", "PER": "PER",
       "DELHI": "DEL", "DEL": "DEL",
-      "BOMBAY": "BOM", "MUMBAI": "BOM", "BOM": "BOM",
-      "HYDERABAD": "HYD", "HYD": "HYD",
-      "COLOMBO": "CMB", "CMB": "CMB",
-      "COPENHAGEN": "CPH", "CPH": "CPH"
+      "VINH": "VII", "VII": "VII",
+      "HAN": "HAN"
     };
+
+    const _SORTED_IATA_KEYS = Object.keys(_IATA).sort((a, b) => b.length - a.length);
+
+    function _resolveIata(rawCity) {
+      if (!rawCity || rawCity === '--') return '';
+      const cleanUpper = rawCity.trim().toUpperCase();
+      if (_IATA[cleanUpper]) return _IATA[cleanUpper];
+      for (const key of _SORTED_IATA_KEYS) {
+        if (key.length <= 3) {
+          const rx = new RegExp(`\\b${key}\\b`);
+          if (rx.test(cleanUpper)) return _IATA[key];
+        } else if (cleanUpper.includes(key)) {
+          return _IATA[key];
+        }
+      }
+      return '';
+    }
 
     function _fmtCity(rawCity) {
       if (!rawCity || rawCity === '--') return '--';
-      const cleanUpper = rawCity.trim().toUpperCase();
-      let iataCode = '';
-      for (const [key, code] of Object.entries(_IATA)) {
-        if (cleanUpper === key || cleanUpper.includes(key)) {
-          iataCode = code;
-          break;
-        }
-      }
+      const iataCode = _resolveIata(rawCity);
       if (iataCode) {
         return `<span class="hidden sm:inline">${rawCity} (${iataCode})</span><span class="sm:hidden font-mono font-bold tracking-wider text-vna-dark">${iataCode}</span>`;
       }
@@ -444,7 +456,7 @@
         const matchType = (fType === currentType.toUpperCase());
 
         const routeText = (f.route || f.destination_or_from || '').toUpperCase();
-        const iataMatch = _IATA[routeText] || '';
+        const iataMatch = _resolveIata(routeText);
         const matchSearch = !searchKey || fNo.includes(searchKey) || routeText.includes(searchKey) || iataMatch.includes(searchKey);
 
         return matchDir && matchType && matchSearch;
