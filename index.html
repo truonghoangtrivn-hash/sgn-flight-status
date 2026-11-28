@@ -129,7 +129,6 @@
   </div>
 
   <main class="max-w-7xl mx-auto px-1 sm:px-6 py-1.5 sm:py-3">
-    <!-- Thanh Thống kê + Đồng hồ SGN TIME & LAST SYNC -->
     <div class="flex flex-wrap items-center justify-between gap-1 mb-1.5 px-1 font-mono text-[10px] sm:text-xs">
       <div class="text-slate-600 font-semibold flex items-center space-x-2">
         <span>SHOWING: <strong id="flightCount" class="text-vna-blue font-bold text-xs sm:text-sm">0</strong> FLIGHTS</span>
@@ -347,8 +346,6 @@
     let needsInitialCenter = true;
 
     let isSyncingNow = false;
-    let isTodayUpdating = false;
-    let isVecUpdating = false;
     let isStatusUpdating = false;
     let autoSec = 0;
     let syncCooldownTimer = null;
@@ -761,7 +758,7 @@
       renderFlights(true);
     };
 
-    // KHÓA LÀM MỜ NÚT SYNC 60 GIÂY & NHỚ QUA F5 + ĐỒNG BỘ AUTO-PILOT CHỐNG NGHẼN LỆNH
+    // KHÓA LÀM MỜ NÚT SYNC 75 GIÂY & ĐỒNG BỘ 1 LUỒNG DUY NHẤT CHỐNG PENDING/CANCELLED
     function _applySyncCooldownUI(lockUntilMs) {
       const btn = document.getElementById('btnSyncNow');
       const icon = document.getElementById('syncIcon');
@@ -775,8 +772,7 @@
         if (remainSec > 0) {
           isSyncingNow = true;
           isStatusUpdating = true;
-          isVecUpdating = true;
-          autoSec = 0; // Reset bộ đếm AUTO để không bắn trùng lệnh khi SYNC đang chạy
+          autoSec = 0;
           btn.disabled = true;
           btn.className = "inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold bg-slate-600 text-slate-300 opacity-50 cursor-not-allowed pointer-events-none transition shadow-xs font-mono";
           icon.classList.add('fa-spin');
@@ -787,7 +783,6 @@
           localStorage.removeItem('vna_sync_lock_until');
           isSyncingNow = false;
           isStatusUpdating = false;
-          isVecUpdating = false;
           btn.disabled = false;
           btn.className = "inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold bg-vna-gold text-slate-900 hover:bg-vna-goldLight active:scale-95 transition shadow-xs cursor-pointer font-mono";
           icon.classList.remove('fa-spin');
@@ -799,7 +794,6 @@
       syncCooldownTimer = setInterval(updateTick, 1000);
     }
 
-    // Kiểm tra ngay khi mở trang hoặc F5 xem có đang trong thời gian khóa 60s không
     const savedLockUntil = Number(localStorage.getItem('vna_sync_lock_until') || 0);
     if (savedLockUntil > Date.now()) {
       _applySyncCooldownUI(savedLockUntil);
@@ -810,37 +804,26 @@
       const currentLock = Number(localStorage.getItem('vna_sync_lock_until') || 0);
       if (btn.disabled || isSyncingNow || currentLock > Date.now()) return;
 
-      const lockUntilMs = Date.now() + 60000; // Khóa làm mờ 60 giây
+      const lockUntilMs = Date.now() + 75000; // Khóa làm mờ 75 giây khớp 100% thời gian thực thi
       localStorage.setItem('vna_sync_lock_until', String(lockUntilMs));
       _applySyncCooldownUI(lockUntilMs);
 
       try {
-        await Promise.allSettled([
-          fetch('/api/refresh-fr24', { method: 'POST' }),
-          fetch('/api/refresh-status', { method: 'POST' })
-        ]);
+        // Chỉ gửi 1 lệnh hợp nhất duy nhất (đã bao gồm cả quét LIVE + STATUS/GATE/BELT/ETD)
+        await fetch('/api/refresh-status', { method: 'POST' });
       } catch (err) {}
     };
 
-    window.triggerRefreshToday = async () => {
-      if (isTodayUpdating || isSyncingNow) return;
-      isTodayUpdating = true;
-      try { await fetch('/api/refresh', { method: 'POST' }); } catch (e) {}
-      setTimeout(() => { isTodayUpdating = false; }, 80000);
-    };
-
-    window.triggerRefreshVec = async () => {
-      if (isVecUpdating || isSyncingNow) return;
-      isVecUpdating = true;
-      try { await fetch('/api/refresh-fr24', { method: 'POST' }); } catch (e) {}
-      setTimeout(() => { isVecUpdating = false; }, 25000);
-    };
-
-    window.triggerRefreshStatus = async () => {
+    window.triggerUnifiedAutoSync = async () => {
       if (isStatusUpdating || isSyncingNow) return;
+      const currentLock = Number(localStorage.getItem('vna_sync_lock_until') || 0);
+      if (currentLock > Date.now()) return;
+
       isStatusUpdating = true;
-      try { await fetch('/api/refresh-status', { method: 'POST' }); } catch (e) {}
-      setTimeout(() => { isStatusUpdating = false; }, 45000);
+      try {
+        await fetch('/api/refresh-status', { method: 'POST' });
+      } catch (e) {}
+      setTimeout(() => { isStatusUpdating = false; }, 70000);
     };
 
     function updateAutoPilotUI() {
@@ -867,9 +850,10 @@
     setInterval(() => {
       if (!autoPilotEnabled || isSyncingNow) return;
       autoSec++;
-      if (autoSec % 60 === 0 && !isStatusUpdating) window.triggerRefreshStatus();
-      if ((autoSec + 20) % 180 === 0 && !isVecUpdating) window.triggerRefreshVec();
-      if ((autoSec + 40) % 600 === 0 && !isTodayUpdating) window.triggerRefreshToday();
+      // Nhịp chuẩn 75 giây/lần: 1 luồng thống nhất cập nhật cả LIVE + STATUS/GATE/BELT/ETD
+      if (autoSec % 75 === 0 && !isStatusUpdating) {
+        window.triggerUnifiedAutoSync();
+      }
     }, 1000);
 
     updateButtonUI();
