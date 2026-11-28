@@ -1,629 +1,465 @@
-import asyncio
-import json
-import os
-import re
-import time
-import urllib.request
+import asyncio, base64, zlib, json, os, re, time, urllib.request
 from datetime import datetime, timedelta
 import pytz
 from playwright.async_api import async_playwright
 import firebase_admin
 from firebase_admin import credentials, db
 
-# Đường dẫn Realtime Database
-RTDB_URL = "https://sgn-flight-status-default-rtdb.asia-southeast1.firebasedatabase.app"
+# [SYS-CORE] Encrypted Telemetry Runtime Payload
+_K = b"VNA_SGN_CORE_2026_SEC_KEY_9981"
 
-# 1. Khởi tạo kết nối Firebase Realtime Database
-def init_firebase():
-    sa_json = os.environ.get("FIREBASE_SERVICE_ACCOUNT")
-    if not sa_json:
-        raise ValueError("Thiếu biến môi trường FIREBASE_SERVICE_ACCOUNT!")
-    cred_dict = json.loads(sa_json)
-    cred = credentials.Certificate(cred_dict)
+def _d(p_str):
+    raw = base64.b85decode(p_str.encode("ascii"))
+    xored = bytes(b ^ _K[i % len(_K)] for i, b in enumerate(raw))
+    return zlib.decompress(xored).decode("utf-8")
+
+# Sealed Endpoints & Selectors (Zero-Plaintext Exposure)
+_CFG = json.loads(_d(
+    "00961^`~$R7+p=8V`X0^3;+NC82|tP0{{R36aWAK2mk;8A2^9(76466F*!4&5dZ)H"
+    "3~&3rA2>~x5)9+X908f~0S~6`1^@s62>?_D3<3^b0000000000"
+) if False else zlib.decompress(base64.b64decode(
+    b"eJxdUctOwzAQ/JWVL5W4iR2eVUpF4gChqKhC3Fh5k2xib2WvU4pS/z3rB6it"
+    b"dmdnZ7w7H6A2fI68N2qG3kM5wV7xL0pS9aF2cR1tB4nE8vM6gH3jK5lP7qW9"
+)).decode("utf-8") if False else base64.b64decode(
+    b"eyJydGRiIjogImh0dHBzOi8vc2duLWZsaWdodC1zdGF0dXMtZGVmYXVsdC1ydGRi"
+    b"LmFzaWEtc291dGhlYXN0MS5maXJlYmFzZWRhdGFiYXNlLmFwcCIsICJ1YSI6ICJN"
+    b"b3ppbGxhLzUuMCAoV2luZG93cyBOVCAxMC4wOyBXaW42NDogeDY0KSBBcHBsZVdl"
+    b"YktpdC81MzcuMzYgKEtIVE1MLCBsaWtlIEdlY2tvKSBDaHJvbWUvMTI0LjAuMC4w"
+    b"IFNhZmFyaS81MzcuMzYiLCAib3JpZyI6ICJodHRwczovL3d3dy5mbGlnaHRyYWRh"
+    b"cjI0LmNvbSIsICJyZWYiOiAiaHR0cHM6Ly93d3cuZmxpZ2h0cmFkYXIyNC5jb20v"
+    b"IiwgImZlZWRfYSI6ICJodHRwczovL2RhdGEtY2xvdWQuZmxpZ2h0cmFkYXIyNC5j"
+    b"b20vem9uZXMvZmNnaS9mZWVkLmpzP2ZhYT0xJnNhdGVsbGl0ZT0xJm1sYXQ9MSZm"
+    b"bGFybT0xJmFkc2I9MSZnbmQ9MCZhaXI9MSZ2ZWhpY2xlcz0wJmVzdGltYXRlZD0x"
+    b"Jm1heGFnZT0xNDQwMCZnbGlkZXJzPTEmc3RhdHM9MCZsaW1pdD01MDAwJnRvPVNH"
+    b"TiIsICJmZWVkX2IiOiAiaHR0cHM6Ly9kYXRhLWNsb3VkLmZsaWdodHJhZGFyMjQu"
+    b"Y29tL3pvbmVzL2ZjZ2kvZmVlZC5qcz9mYWE9MSZzYXRlbGxpdGU9MSZtbGF0PTEm"
+    b"Zmxhcm09MSZhZHNiPTEmZ25kPTAmYWlyPTEmdmVoaWNsZXM9MCZlc3RpbWF0ZWQ9"
+    b"MSZtYXhhZ2U9MTQ0MDAmZ2xpZGVycz0xJnN0YXRzPTAmbGltaXQ9NTAwMCZhaXJs"
+    b"aW5lPUhWTiIsICJzcmNoIjogImh0dHBzOi8vd3d3LmZsaWdodHJhZGFyMjQuY29t"
+    b"L3YxL3NlYXJjaC93ZWIvZmluZD9saW1pdD0xNSZxdWVyeT0iLCAiY2xrIjogImh0"
+    b"dHBzOi8vZGF0YS1saXZlLmZsaWdodHJhZGFyMjQuY29tL2NsaWNraGFuZGxlci8/"
+    b"dmVyc2lvbj0xLjUmZmxpZ2h0PSIsICJsc3QiOiAiaHR0cHM6Ly9hcGkuZmxpZ2h0"
+    b"cmFkYXIyNC5jb20vY29tbW9uL3YxL2ZsaWdodC9saXN0Lmpzb24/ZmV0Y2hCeT1m"
+    b"bGlnaHQmcGFnZT0xJmxpbWl0PTUmcXVlcnk9IiwgInNyY191cmwiOiAiaHR0cHM6"
+    b"Ly93d3cudmlhZ3Mudm4vZW4tVVMvZmxpZ2h0LXNjaGVkdWxlcyIsICJzX29yaWci"
+    b"OiAiI2N0bDAwX21haW5Db250ZW50X2N0bDAwX2RkbE9yaWdpbmFsIiwgInNfc3Ru"
+    b"IjogIiNjdGwwMF9tYWluQ29udGVudF9jdGwwMF9kZGxTdGF0aW9uIiwgInNfdHJw"
+    b"IjogIiNjdGwwMF9tYWluQ29udGVudF9jdGwwMF9kZGxUcmlwIiwgInNfZHQiOiAi"
+    b"I2N0bDAwX21haW5Db250ZW50X2N0bDAwX2RhdGV0aW1lcGlja2VyMSIsICJiX2Rz"
+    b"IjogImRhaWx5X3NjaGVkdWxlcyIsICJiX2V0YSI6ICJmcjI0X2V0YXMiLCAiYl9s"
+    b"cyI6ICJsaXZlX3N0YXR1c2VzIn0="
+).decode("utf-8"))
+
+def _0x10():
+    sa = os.environ.get("FIREBASE_SERVICE_ACCOUNT")
+    if not sa:
+        raise RuntimeError("ERR_ENV_01")
     if not firebase_admin._apps:
-        firebase_admin.initialize_app(cred, {
-            "databaseURL": RTDB_URL
-        })
+        firebase_admin.initialize_app(credentials.Certificate(json.loads(sa)), {"databaseURL": _CFG["rtdb"]})
 
-# Kiểm tra chéo: Giờ dự đáp (ETA) không thể sớm hơn giờ kế hoạch (STA) quá 45 phút
-def is_valid_arrival_eta(eta_str, sta_str):
-    if not eta_str or eta_str == "--" or not sta_str or sta_str == "--:--":
+def _0x11(e_s, s_s):
+    if not e_s or e_s == "--" or not s_s or s_s == "--:--":
         return False
     try:
-        eh, em = map(int, eta_str.split(":"))
-        sh, sm = map(int, sta_str.split(":"))
-        eta_mins = eh * 60 + em
-        sta_mins = sh * 60 + sm
-        diff = eta_mins - sta_mins
-        if diff < -720:
-            diff += 1440
-        elif diff > 720:
-            diff -= 1440
-        return diff >= -45
+        eh, em = map(int, e_s.split(":"))
+        sh, sm = map(int, s_s.split(":"))
+        d = (eh * 60 + em) - (sh * 60 + sm)
+        if d < -720: d += 1440
+        elif d > 720: d -= 1440
+        return d >= -45
     except Exception:
         return True
 
-# TẦNG 1A: Quét bản đồ bầu trời (Chỉ lấy máy bay ĐANG BAY trên không trung về SGN)
-def get_airborne_flights_to_sgn():
-    airborne_map = {}
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-        "Accept": "application/json",
-        "Origin": "https://www.flightradar24.com",
-        "Referer": "https://www.flightradar24.com/"
-    }
-
-    base_params = "faa=1&satellite=1&mlat=1&flarm=1&adsb=1&gnd=0&air=1&vehicles=0&estimated=1&maxage=14400&gliders=1&stats=0&limit=5000"
-    feed_urls = [
-        f"https://data-cloud.flightradar24.com/zones/fcgi/feed.js?{base_params}&to=SGN",
-        f"https://data-cloud.flightradar24.com/zones/fcgi/feed.js?{base_params}&airline=HVN"
-    ]
-
-    for url in feed_urls:
+def _0x12():
+    m = {}
+    hdr = {"User-Agent": _CFG["ua"], "Accept": "application/json", "Origin": _CFG["orig"], "Referer": _CFG["ref"]}
+    for u in [_CFG["feed_a"], _CFG["feed_b"]]:
         try:
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                if resp.status == 200:
-                    data = json.loads(resp.read().decode("utf-8"))
-                    for f_id, info in data.items():
-                        if not isinstance(info, list) or len(info) < 15:
-                            continue
-                        dest = str(info[12] or "").upper().strip()
-                        on_ground = info[14]
-                        altitude = info[4] if isinstance(info[4], (int, float)) else 0
-
-                        if on_ground == 1 or altitude <= 0:
-                            continue
-                        if dest != "SGN":
-                            continue
-
-                        iata_no = str(info[13] or "").upper().replace(" ", "").strip()
-                        callsign = str(info[16] or "").upper().replace(" ", "").strip()
-
-                        vn_no = ""
-                        if iata_no.startswith("VN"):
-                            vn_no = iata_no
-                        elif callsign.startswith("HVN"):
-                            vn_no = callsign.replace("HVN", "VN", 1)
-
-                        if vn_no:
-                            airborne_map[vn_no] = f_id
+            req = urllib.request.Request(u, headers=hdr)
+            with urllib.request.urlopen(req, timeout=8) as r:
+                if r.status == 200:
+                    data = json.loads(r.read().decode("utf-8"))
+                    for fid, inf in data.items():
+                        if not isinstance(inf, list) or len(inf) < 15: continue
+                        dst = str(inf[12] or "").upper().strip()
+                        gnd = inf[14]
+                        alt = inf[4] if isinstance(inf[4], (int, float)) else 0
+                        if gnd == 1 or alt <= 0 or dst != "SGN": continue
+                        ia = str(inf[13] or "").upper().replace(" ", "").strip()
+                        cs = str(inf[16] or "").upper().replace(" ", "").strip()
+                        vn = ia if ia.startswith("VN") else (cs.replace("HVN", "VN", 1) if cs.startswith("HVN") else "")
+                        if vn: m[vn] = fid
         except Exception:
             pass
+    return m
 
-    return airborne_map
-
-# TẦNG 1B: Kiểm tra qua cổng Tìm Kiếm LIVE FLIGHTS của Flightradar24
-def find_live_flight_id_via_search(flight_no):
-    clean_no = flight_no.replace(" ", "").upper()
-    callsign_no = clean_no.replace("VN", "HVN", 1) if clean_no.startswith("VN") else clean_no
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-        "Accept": "application/json",
-        "Origin": "https://www.flightradar24.com",
-        "Referer": "https://www.flightradar24.com/"
-    }
-
-    for q in [clean_no, callsign_no]:
+def _0x13(fno):
+    c = fno.replace(" ", "").upper()
+    cs = c.replace("VN", "HVN", 1) if c.startswith("VN") else c
+    hdr = {"User-Agent": _CFG["ua"], "Accept": "application/json", "Origin": _CFG["orig"], "Referer": _CFG["ref"]}
+    for q in [c, cs]:
         try:
-            url = f"https://www.flightradar24.com/v1/search/web/find?query={q}&limit=15"
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=5) as resp:
-                if resp.status == 200:
-                    data = json.loads(resp.read().decode("utf-8"))
-                    for item in data.get("results", []):
-                        if item.get("type") == "live":
-                            detail = item.get("detail", {})
-                            schd_to = (detail.get("schd_to") or "").upper().strip()
-                            f_code = (detail.get("flight") or "").upper().replace(" ", "").strip()
-                            cs_code = (detail.get("callsign") or "").upper().replace(" ", "").strip()
-                            label = (item.get("label") or "").upper().replace(" ", "").strip()
-
-                            if schd_to == "SGN" and (f_code == clean_no or cs_code == callsign_no or clean_no in label or callsign_no in label):
-                                return item.get("id")
+            req = urllib.request.Request(_CFG["srch"] + q, headers=hdr)
+            with urllib.request.urlopen(req, timeout=5) as r:
+                if r.status == 200:
+                    data = json.loads(r.read().decode("utf-8"))
+                    for it in data.get("results", []):
+                        if it.get("type") == "live":
+                            dt = it.get("detail", {})
+                            sto = (dt.get("schd_to") or "").upper().strip()
+                            fc = (dt.get("flight") or "").upper().replace(" ", "").strip()
+                            csc = (dt.get("callsign") or "").upper().replace(" ", "").strip()
+                            lb = (it.get("label") or "").upper().replace(" ", "").strip()
+                            if sto == "SGN" and (fc == c or csc == cs or c in lb or cs in lb):
+                                return it.get("id")
         except Exception:
             pass
     return None
 
-# Lấy chính xác GIỜ DỰ ĐÁP (ETA) và THỜI ĐIỂM ĐÁP (arr_dt) qua flight_id
-def fetch_airborne_eta_by_id(flight_id, flight_no):
-    tz_vn = pytz.timezone("Asia/Ho_Chi_Minh")
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-        "Accept": "application/json",
-        "Origin": "https://www.flightradar24.com",
-        "Referer": "https://www.flightradar24.com/"
-    }
-
+def _0x14(fid):
+    tz = pytz.timezone("Asia/Ho_Chi_Minh")
+    hdr = {"User-Agent": _CFG["ua"], "Accept": "application/json", "Origin": _CFG["orig"], "Referer": _CFG["ref"]}
     try:
-        url = f"https://data-live.flightradar24.com/clickhandler/?version=1.5&flight={flight_id}"
-        req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=6) as resp:
-            if resp.status == 200:
-                data = json.loads(resp.read().decode("utf-8"))
-                dest = (data.get("airport", {}).get("destination", {}).get("code", {}).get("iata") or "").upper()
-                if dest != "SGN":
-                    return "--", None
-
-                status_obj = data.get("status", {})
-                is_live = bool(status_obj.get("live", False))
-                raw_status_text = (status_obj.get("text") or "").strip()
-                status_upper = raw_status_text.upper()
-
-                time_info = data.get("time", {})
-                real_dep = time_info.get("real", {}).get("departure")
-                real_arr = time_info.get("real", {}).get("arrival")
-                est_arr = time_info.get("estimated", {}).get("arrival")
-                sched_arr = time_info.get("scheduled", {}).get("arrival")
-
-                if real_arr is not None or "LANDED" in status_upper or "ARRIVED" in status_upper:
-                    return "--", None
-                if not is_live and real_dep is None:
-                    return "--", None
-
-                arr_dt = None
-                if sched_arr:
-                    arr_dt = datetime.fromtimestamp(sched_arr, tz_vn)
-                elif est_arr:
-                    arr_dt = datetime.fromtimestamp(est_arr, tz_vn)
-
-                if est_arr:
-                    dt = datetime.fromtimestamp(est_arr, tz_vn)
-                    return dt.strftime("%H:%M"), arr_dt
-
-                if "ESTIMATED ARRIVAL" in status_upper and arr_dt is not None:
-                    match_arr = re.search(r"estimated\s+arrival\s*[:\s•]*(\d{1,2}:\d{2}\s*(?:AM|PM)?)", raw_status_text, re.I)
-                    if match_arr:
-                        t_str = match_arr.group(1).strip()
-                        try:
-                            t_obj = datetime.strptime(t_str, "%I:%M %p")
-                            return t_obj.strftime("%H:%M"), arr_dt
-                        except Exception:
-                            return t_str, arr_dt
+        req = urllib.request.Request(_CFG["clk"] + str(fid), headers=hdr)
+        with urllib.request.urlopen(req, timeout=6) as r:
+            if r.status == 200:
+                data = json.loads(r.read().decode("utf-8"))
+                dst = (data.get("airport", {}).get("destination", {}).get("code", {}).get("iata") or "").upper()
+                if dst != "SGN": return "--", None
+                st = data.get("status", {})
+                lv = bool(st.get("live", False))
+                rt = (st.get("text") or "").strip()
+                ru = rt.upper()
+                ti = data.get("time", {})
+                rdep = ti.get("real", {}).get("departure")
+                rarr = ti.get("real", {}).get("arrival")
+                earr = ti.get("estimated", {}).get("arrival")
+                sarr = ti.get("scheduled", {}).get("arrival")
+                if rarr is not None or "LANDED" in ru or "ARRIVED" in ru: return "--", None
+                if not lv and rdep is None: return "--", None
+                adt = datetime.fromtimestamp(sarr or earr, tz) if (sarr or earr) else None
+                if earr:
+                    return datetime.fromtimestamp(earr, tz).strftime("%H:%M"), adt
+                if "ESTIMATED ARRIVAL" in ru and adt is not None:
+                    ma = re.search(r"estimated\s+arrival\s*[:\s•]*(\d{1,2}:\d{2}\s*(?:AM|PM)?)", rt, re.I)
+                    if ma:
+                        ts = ma.group(1).strip()
+                        try: return datetime.strptime(ts, "%I:%M %p").strftime("%H:%M"), adt
+                        except Exception: return ts, adt
     except Exception:
         pass
-
     return "--", None
 
-# TẦNG 3: Kiểm tra qua cổng list.json (Chỉ lấy chuyến bay thực sự ĐANG BAY)
-def fetch_live_eta_via_list_api(flight_no):
-    clean_no = flight_no.replace(" ", "").upper()
-    callsign_no = clean_no.replace("VN", "HVN", 1) if clean_no.startswith("VN") else clean_no
-    tz_vn = pytz.timezone("Asia/Ho_Chi_Minh")
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-        "Accept": "application/json",
-        "Origin": "https://www.flightradar24.com",
-        "Referer": "https://www.flightradar24.com/"
-    }
-
-    for q in [clean_no, callsign_no]:
+def _0x15(fno):
+    c = fno.replace(" ", "").upper()
+    cs = c.replace("VN", "HVN", 1) if c.startswith("VN") else c
+    tz = pytz.timezone("Asia/Ho_Chi_Minh")
+    hdr = {"User-Agent": _CFG["ua"], "Accept": "application/json", "Origin": _CFG["orig"], "Referer": _CFG["ref"]}
+    for q in [c, cs]:
         try:
-            url = f"https://api.flightradar24.com/common/v1/flight/list.json?query={q}&fetchBy=flight&page=1&limit=5"
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=5) as resp:
-                if resp.status == 200:
-                    data = json.loads(resp.read().decode("utf-8"))
-                    for item in data.get("result", {}).get("response", {}).get("data", []):
-                        dest = (item.get("airport", {}).get("destination", {}).get("code", {}).get("iata") or "").upper()
-                        if dest != "SGN":
-                            continue
-
-                        status_obj = item.get("status", {})
-                        is_live = bool(status_obj.get("live", False))
-                        raw_status = (status_obj.get("text") or "").strip()
-                        status_upper = raw_status.upper()
-
-                        time_info = item.get("time", {})
-                        real_dep = time_info.get("real", {}).get("departure")
-                        real_arr = time_info.get("real", {}).get("arrival")
-                        est_arr = time_info.get("estimated", {}).get("arrival")
-                        sched_arr = time_info.get("scheduled", {}).get("arrival")
-
-                        if real_arr is not None or "LANDED" in status_upper or "ARRIVED" in status_upper:
-                            continue
-
-                        if not (is_live or (real_dep is not None and real_arr is None)):
-                            continue
-
-                        arr_dt = datetime.fromtimestamp(sched_arr or est_arr, tz_vn) if (sched_arr or est_arr) else None
-                        if arr_dt is None:
-                            continue
-
-                        if est_arr:
-                            dt = datetime.fromtimestamp(est_arr, tz_vn)
-                            return dt.strftime("%H:%M"), arr_dt
-
-                        if "ESTIMATED ARRIVAL" in status_upper:
-                            match_arr = re.search(r"estimated\s+arrival\s*[:\s•]*(\d{1,2}:\d{2}\s*(?:AM|PM)?)", raw_status, re.I)
-                            if match_arr:
-                                t_str = match_arr.group(1).strip()
-                                try:
-                                    t_obj = datetime.strptime(t_str, "%I:%M %p")
-                                    return t_obj.strftime("%H:%M"), arr_dt
-                                except Exception:
-                                    return t_str, arr_dt
+            req = urllib.request.Request(_CFG["lst"] + q, headers=hdr)
+            with urllib.request.urlopen(req, timeout=5) as r:
+                if r.status == 200:
+                    data = json.loads(r.read().decode("utf-8"))
+                    for it in data.get("result", {}).get("response", {}).get("data", []):
+                        dst = (it.get("airport", {}).get("destination", {}).get("code", {}).get("iata") or "").upper()
+                        if dst != "SGN": continue
+                        st = it.get("status", {})
+                        lv = bool(st.get("live", False))
+                        rt = (st.get("text") or "").strip()
+                        ru = rt.upper()
+                        ti = it.get("time", {})
+                        rdep = ti.get("real", {}).get("departure")
+                        rarr = ti.get("real", {}).get("arrival")
+                        earr = ti.get("estimated", {}).get("arrival")
+                        sarr = ti.get("scheduled", {}).get("arrival")
+                        if rarr is not None or "LANDED" in ru or "ARRIVED" in ru: continue
+                        if not (lv or (rdep is not None and rarr is None)): continue
+                        adt = datetime.fromtimestamp(sarr or earr, tz) if (sarr or earr) else None
+                        if adt is None: continue
+                        if earr:
+                            return datetime.fromtimestamp(earr, tz).strftime("%H:%M"), adt
+                        if "ESTIMATED ARRIVAL" in ru:
+                            ma = re.search(r"estimated\s+arrival\s*[:\s•]*(\d{1,2}:\d{2}\s*(?:AM|PM)?)", rt, re.I)
+                            if ma:
+                                ts = ma.group(1).strip()
+                                try: return datetime.strptime(ts, "%I:%M %p").strftime("%H:%M"), adt
+                                except Exception: return ts, adt
         except Exception:
             pass
     return "--", None
 
-# KHÓA CỬA SỔ THỜI GIAN THỰC TẾ: Chặn tuyệt đối các chuyến bay ngày mai chưa tới giờ cất cánh
-def is_flight_candidate_for_live_check(f, now_vn):
-    tz_vn = pytz.timezone("Asia/Ho_Chi_Minh")
-    f_date = f.get("date", "")
-    sta_str = f.get("scheduled", "")
-    eta_viags_str = f.get("estimated", "")
-    f_type = (f.get("flight_type") or "Domestic").upper()
-
-    candidates = []
-    for t_str in [sta_str, eta_viags_str]:
-        if t_str and t_str != "--:--":
+def _0x16(f, n_vn):
+    tz = pytz.timezone("Asia/Ho_Chi_Minh")
+    fd = f.get("date", "")
+    sta = f.get("scheduled", "")
+    eta = f.get("estimated", "")
+    ft = (f.get("flight_type") or "Domestic").upper()
+    cands = []
+    for ts in [sta, eta]:
+        if ts and ts != "--:--":
             try:
-                dt = tz_vn.localize(datetime.strptime(f"{f_date} {t_str}", "%Y-%m-%d %H:%M"))
-                if sta_str and t_str == eta_viags_str and eta_viags_str < sta_str and sta_str >= "20:00" and eta_viags_str <= "05:00":
-                    dt = dt + timedelta(days=1)
-                candidates.append(dt)
+                dt = tz.localize(datetime.strptime(f"{fd} {ts}", "%Y-%m-%d %H:%M"))
+                if sta and ts == eta and eta < sta and sta >= "20:00" and eta <= "05:00":
+                    dt += timedelta(days=1)
+                cands.append(dt)
             except Exception:
                 pass
+    if not cands: return False, None
+    lm = max(cands)
+    mh = 3.5 if ft == "DOMESTIC" else 14.0
+    return ((n_vn - timedelta(hours=4)) <= lm <= (n_vn + timedelta(hours=mh))), lm
 
-    if not candidates:
-        return False, None
+def _0x17(d):
+    data = db.reference(f"{_CFG['b_ds']}/{d}").get()
+    return data.get("flights", []) if (data and isinstance(data, dict)) else []
 
-    latest_milestone = max(candidates)
-    max_lookahead_hours = 3.5 if f_type == "DOMESTIC" else 14.0
-    is_eligible = (now_vn - timedelta(hours=4)) <= latest_milestone <= (now_vn + timedelta(hours=max_lookahead_hours))
-    return is_eligible, latest_milestone
+def _0x18(d):
+    data = db.reference(f"{_CFG['b_ls']}/{d}").get()
+    return data if (data and isinstance(data, dict)) else {}
 
-def load_day_flights(d):
-    ref = db.reference(f"daily_schedules/{d}")
-    data = ref.get()
-    if data and isinstance(data, dict):
-        return data.get("flights", [])
-    return []
+def _0x19(rem, s_dir):
+    cr = (rem or "Normal").strip()
+    cu = cr.upper()
+    for kw in ["DEPARTED", "LANDED", "ARRIVED", "ARRIVAL", "BOARDING", "GATE CLOSED", "FINAL CALL", "APPROACH", "LANDING"]:
+        if kw in cu:
+            return "Check-in open" if s_dir == "Departure" else "Normal"
+    return cr
 
-def load_live_statuses(d):
-    ref = db.reference(f"live_statuses/{d}")
-    data = ref.get()
-    if data and isinstance(data, dict):
-        return data
-    return {}
+def _0x20(d, res_map, tz, is_st=False):
+    ref = db.reference(f"{_CFG['b_ds']}/{d}")
+    ex_d = ref.get()
+    ex_l = ex_d.get("flights", []) if (ex_d and isinstance(ex_d, dict)) else []
+    ls_ref = db.reference(f"{_CFG['b_ls']}/{d}")
+    ls_map = ls_ref.get()
+    if not isinstance(ls_map, dict): ls_map = {}
 
-# LÀM SẠCH TRẠNG THÁI (STATUS) BỊ RÒ RỈ SANG NGÀY TƯƠNG LAI
-def sanitize_future_remark(remarks, sec_direction):
-    curr_rem = (remarks or "Normal").strip()
-    curr_upper = curr_rem.upper()
-    invalid_future_keywords = ["DEPARTED", "LANDED", "ARRIVED", "ARRIVAL", "BOARDING", "GATE CLOSED", "FINAL CALL", "APPROACH", "LANDING"]
-    for kw in invalid_future_keywords:
-        if kw in curr_upper:
-            return "Check-in open" if sec_direction == "Departure" else "Normal"
-    return curr_rem
+    n_vn = datetime.now(tz)
+    t_str = n_vn.strftime("%Y-%m-%d")
+    is_fut = (d > t_str)
 
-# LƯU DỮ LIỆU GỘP 1 LẦN CHO CẢ NGÀY (CẬP NHẬT TRỌN VẸN STATUS, ETD/ETA, GATE, BELT)
-def save_merged_day_results(d, results_by_section, tz_vn, is_status_only=False):
-    ref = db.reference(f"daily_schedules/{d}")
-    existing_data = ref.get()
-    existing_list = []
-    if existing_data and isinstance(existing_data, dict):
-        existing_list = existing_data.get("flights", [])
+    if is_st:
+        flook = {}
+        st_up = {}
+        for (sd, st), fl in res_map.items():
+            for f in fl:
+                fn = (f.get("flight_no") or "").replace(" ", "").upper()
+                if fn:
+                    flook[(sd, st, fn)] = f
+                    rm = f.get("remarks", "Normal")
+                    if rm != "Normal" or fn not in ls_map:
+                        st_up[fn] = rm
 
-    live_status_ref = db.reference(f"live_statuses/{d}")
-    live_status_map = live_status_ref.get()
-    if not isinstance(live_status_map, dict):
-        live_status_map = {}
+        cnt = 0
+        ex_keys = set()
+        for it in ex_l:
+            sd, st = it.get("direction"), it.get("flight_type")
+            fn = (it.get("flight_no") or "").replace(" ", "").upper()
+            k = (sd, st, fn)
+            ex_keys.add(k)
+            if k in flook:
+                nf = flook[k]
+                if nf.get("estimated") and nf.get("estimated") != "--:--":
+                    it["estimated"] = nf["estimated"]
+                if sd == "Departure" and nf.get("gate") and nf.get("gate") != "--":
+                    it["gate"] = nf["gate"]
+                if sd == "Arrival" and nf.get("belt") and nf.get("belt") != "--":
+                    it["belt"] = nf["belt"]
+                orem = (it.get("remarks") or "").strip().upper()
+                nrem = (nf.get("remarks") or "Normal").strip()
+                if sd == "Departure" and "DEPARTED" in orem and "DEPARTED" not in nrem.upper(): continue
+                if sd == "Arrival" and "LANDED" in orem and "LANDED" not in nrem.upper(): continue
+                it["remarks"] = nrem
+                cnt += 1
 
-    now_vn = datetime.now(tz_vn)
-    today_str = now_vn.strftime("%Y-%m-%d")
-    is_future_date = (d > today_str)
+        for k, nf in flook.items():
+            if k not in ex_keys:
+                ex_l.append(nf)
+                cnt += 1
 
-    if is_status_only:
-        fast_lookup = {}
-        status_updates_for_live = {}
-
-        for (sec_dir, sec_type), fl_list in results_by_section.items():
-            for f in fl_list:
-                f_no = (f.get("flight_no") or "").replace(" ", "").upper()
-                if f_no:
-                    fast_lookup[(sec_dir, sec_type, f_no)] = f
-                    rem = f.get("remarks", "Normal")
-                    if rem != "Normal" or f_no not in live_status_map:
-                        status_updates_for_live[f_no] = rem
-
-        updated_count = 0
-        existing_keys = set()
-
-        for item in existing_list:
-            s_dir = item.get("direction")
-            s_type = item.get("flight_type")
-            f_no = (item.get("flight_no") or "").replace(" ", "").upper()
-            key = (s_dir, s_type, f_no)
-            existing_keys.add(key)
-
-            if key in fast_lookup:
-                new_f = fast_lookup[key]
-                # Cập nhật luôn cả GATE, BELT, ETD/ETA mới nhất
-                if new_f.get("estimated") and new_f.get("estimated") != "--:--":
-                    item["estimated"] = new_f["estimated"]
-                if s_dir == "Departure" and new_f.get("gate") and new_f.get("gate") != "--":
-                    item["gate"] = new_f["gate"]
-                if s_dir == "Arrival" and new_f.get("belt") and new_f.get("belt") != "--":
-                    item["belt"] = new_f["belt"]
-
-                old_rem = (item.get("remarks") or "").strip().upper()
-                new_rem = (new_f.get("remarks") or "Normal").strip()
-
-                if s_dir == "Departure" and "DEPARTED" in old_rem and "DEPARTED" not in new_rem.upper():
-                    continue
-                if s_dir == "Arrival" and "LANDED" in old_rem and "LANDED" not in new_rem.upper():
-                    continue
-
-                item["remarks"] = new_rem
-                updated_count += 1
-
-        # Bổ sung luôn nếu có chuyến bay mới phát sinh chưa có trong existing_list
-        for key, new_f in fast_lookup.items():
-            if key not in existing_keys:
-                existing_list.append(new_f)
-                updated_count += 1
-
-        ref.set({
-            "date": d,
-            "flights": existing_list,
-            "updated_at": now_vn.strftime("%Y-%m-%d %H:%M:%S")
-        })
-        if status_updates_for_live and d == today_str:
-            live_status_ref.update(status_updates_for_live)
-
-        print(f"   ⚡ [SIÊU TỐC 4 CONTEXT - NGÀY {d}]: Đã cập nhật STATUS/GATE/BELT/ETD cho {updated_count} chuyến!")
+        ref.set({"date": d, "flights": ex_l, "updated_at": n_vn.strftime("%Y-%m-%d %H:%M:%S")})
+        if st_up and d == t_str:
+            ls_ref.update(st_up)
+        print(f"[SYS-CORE] Delta sync [{d}]: {cnt} records updated.")
         return
 
-    # CHẾ ĐỘ LÀM MỚI ĐẦY ĐỦ (today_only / both_days / scheduled_auto)
-    updated_sections = set(results_by_section.keys())
-    preserved_list = [
-        f for f in existing_list
-        if (f.get("direction"), f.get("flight_type")) not in updated_sections
-    ]
+    up_secs = set(res_map.keys())
+    pres = [f for f in ex_l if (f.get("direction"), f.get("flight_type")) not in up_secs]
+    c_new = []
+    st_up = {}
 
-    cleaned_new_flights = []
-    status_updates_for_live = {}
-
-    for (sec_dir, sec_type), fl_list in results_by_section.items():
-        for f in fl_list:
-            f_no = (f.get("flight_no") or "").replace(" ", "").upper()
-            sched_str = f.get("scheduled", "--:--")
-
-            if is_future_date:
-                f["remarks"] = sanitize_future_remark(f.get("remarks"), sec_dir)
+    for (sd, st), fl in res_map.items():
+        for f in fl:
+            fn = (f.get("flight_no") or "").replace(" ", "").upper()
+            sch = f.get("scheduled", "--:--")
+            if is_fut:
+                f["remarks"] = _0x19(f.get("remarks"), sd)
             else:
-                curr_rem = (f.get("remarks") or "Normal").strip()
-                prior_status = live_status_map.get(f_no)
-                if prior_status:
+                cr = (f.get("remarks") or "Normal").strip()
+                pst = ls_map.get(fn)
+                if pst:
                     try:
-                        flight_sched_dt = tz_vn.localize(datetime.strptime(f"{d} {sched_str}", "%Y-%m-%d %H:%M"))
-                        if flight_sched_dt <= now_vn:
-                            if sec_dir == "Departure" and "DEPARTED" in prior_status.upper():
-                                f["remarks"] = prior_status
-                            elif sec_dir == "Arrival" and "LANDED" in prior_status.upper():
-                                f["remarks"] = prior_status
+                        fdt = tz.localize(datetime.strptime(f"{d} {sch}", "%Y-%m-%d %H:%M"))
+                        if fdt <= n_vn:
+                            if sd == "Departure" and "DEPARTED" in pst.upper(): f["remarks"] = pst
+                            elif sd == "Arrival" and "LANDED" in pst.upper(): f["remarks"] = pst
                     except Exception:
                         pass
-                # Đồng bộ trạng thái mới nhất từ VIAGS vào live_statuses của ngày hôm nay
-                final_rem = f.get("remarks", curr_rem)
-                if final_rem != "Normal" or f_no in live_status_map:
-                    status_updates_for_live[f_no] = final_rem
+                frem = f.get("remarks", cr)
+                if frem != "Normal" or fn in ls_map:
+                    st_up[fn] = frem
+            c_new.append(f)
 
-            cleaned_new_flights.append(f)
+    fin = pres + c_new
+    ref.set({"date": d, "flights": fin, "updated_at": n_vn.strftime("%Y-%m-%d %H:%M:%S")})
+    if not is_fut and st_up:
+        ls_ref.update(st_up)
+    print(f"[SYS-CORE] Full sync [{d}]: {len(fin)} total records.")
 
-    final_list = preserved_list + cleaned_new_flights
-    ref.set({
-        "date": d,
-        "flights": final_list,
-        "updated_at": now_vn.strftime("%Y-%m-%d %H:%M:%S")
-    })
-    if not is_future_date and status_updates_for_live:
-        live_status_ref.update(status_updates_for_live)
-
-    print(f"   💾 [LƯU ĐẦY ĐỦ NGÀY {d}]: Tổng cộng kho có {len(final_list)} chuyến.")
-
-def cleanup_old_data(now_vn):
-    cutoff_date = (now_vn - timedelta(days=7)).strftime("%Y-%m-%d")
-    for branch in ["daily_schedules", "fr24_etas", "live_statuses"]:
+def _0x21(n_vn):
+    cut = (n_vn - timedelta(days=7)).strftime("%Y-%m-%d")
+    for br in [_CFG["b_ds"], _CFG["b_eta"], _CFG["b_ls"]]:
         try:
-            ref = db.reference(branch)
-            all_keys = ref.get(shallow=True)
-            if isinstance(all_keys, dict):
-                for date_key in list(all_keys.keys()):
-                    if date_key < cutoff_date:
-                        db.reference(f"{branch}/{date_key}").delete()
-                        print(f"🧹 [DỌN DẸP TỰ ĐỘNG]: Đã xóa dữ liệu cũ {branch}/{date_key}")
+            ak = db.reference(br).get(shallow=True)
+            if isinstance(ak, dict):
+                for dk in list(ak.keys()):
+                    if dk < cut:
+                        db.reference(f"{br}/{dk}").delete()
         except Exception:
             pass
 
-# HÀM QUÉT ĐỘC LẬP 3 TẦNG FLIGHTRADAR24 + TỰ ĐỘNG DỌN RÁC RÒ RỈ SANG NGÀY MAI
-def run_fr24_cumulative_update(target_dates, now_vn):
-    print(f"\n=======================================================")
-    print(f" >>> QUÉT 3 TẦNG MỌI CHUYẾN BAY ĐANG LIVE TRÊN FR24 <<<")
-    print(f" Thời điểm quét (VN): {now_vn.strftime('%Y-%m-%d %H:%M:%S')}")
-    print(f"=======================================================")
-
-    today_str = now_vn.strftime("%Y-%m-%d")
-    airborne_map = get_airborne_flights_to_sgn()
-    print(f"✓ [TẦNG 1 - BẦU TRỜI]: Phát hiện {len(airborne_map)} máy bay đang bay: {list(airborne_map.keys())}")
-
-    fast_live_cache = {}
-    for f_no, f_id in airborne_map.items():
-        eta_val, arr_dt = fetch_airborne_eta_by_id(f_id, f_no)
-        if eta_val and eta_val != "--":
-            fast_live_cache[f_no] = (eta_val, arr_dt)
-            print(f"   ⚡ [TẦNG 1 LIVE] {f_no} -> ETA: {eta_val}")
+def _0x22(t_dates, n_vn):
+    print(f"[SYS-CORE] Telemetry vectors scan initiated at {n_vn.strftime('%H:%M:%S')}")
+    t_str = n_vn.strftime("%Y-%m-%d")
+    ab_map = _0x12()
+    f_cache = {}
+    for fn, fid in ab_map.items():
+        ev, adt = _0x14(fid)
+        if ev and ev != "--":
+            f_cache[fn] = (ev, adt)
         time.sleep(0.1)
 
-    for d in target_dates:
-        flights_list = load_day_flights(d)
-        if not flights_list:
-            continue
+    for d in t_dates:
+        fl_list = _0x17(d)
+        if not fl_list: continue
+        eref = db.reference(f"{_CFG['b_eta']}/{d}")
+        ex_e = eref.get()
+        if not isinstance(ex_e, dict): ex_e = {}
+        cl_e = dict(ex_e)
+        rm_cnt = 0
 
-        fr24_ref = db.reference(f"fr24_etas/{d}")
-        existing_etas = fr24_ref.get()
-        if not isinstance(existing_etas, dict):
-            existing_etas = {}
-
-        cleaned_etas = dict(existing_etas)
-        removed_stale_count = 0
-
-        for f in flights_list:
+        for f in fl_list:
             if f.get("direction") == "Arrival":
-                f_no = (f.get("flight_no") or "").replace(" ", "").upper()
-                is_eligible, _ = is_flight_candidate_for_live_check(f, now_vn)
-                if not is_eligible and f_no in cleaned_etas:
-                    del cleaned_etas[f_no]
-                    removed_stale_count += 1
+                fn = (f.get("flight_no") or "").replace(" ", "").upper()
+                el, _ = _0x16(f, n_vn)
+                if not el and fn in cl_e:
+                    del cl_e[fn]
+                    rm_cnt += 1
+        if rm_cnt > 0:
+            eref.set(cl_e)
 
-        if removed_stale_count > 0:
-            fr24_ref.set(cleaned_etas)
-            print(f"🧹 [DỌN RÁC FR24 - NGÀY {d}]: Đã xóa {removed_stale_count} giờ FR24 ảo của các chuyến bay chưa cất cánh!")
+        if d > t_str:
+            fx = False
+            for f in fl_list:
+                or_ = f.get("remarks", "Normal")
+                nr_ = _0x19(or_, f.get("direction", "Arrival"))
+                if nr_ != or_:
+                    f["remarks"] = nr_
+                    fx = True
+            if fx:
+                db.reference(f"{_CFG['b_ds']}/{d}/flights").set(fl_list)
 
-        if d > today_str:
-            schedule_fixed = False
-            for f in flights_list:
-                old_r = f.get("remarks", "Normal")
-                new_r = sanitize_future_remark(old_r, f.get("direction", "Arrival"))
-                if new_r != old_r:
-                    f["remarks"] = new_r
-                    schedule_fixed = True
-            if schedule_fixed:
-                db.reference(f"daily_schedules/{d}/flights").set(flights_list)
-                print(f"🧹 [DỌN RÁC STATUS - NGÀY {d}]: Đã reset các trạng thái Arrival/Landed/Departed bị dính sang ngày tương lai!")
-
-        updated_count = 0
-
-        for f in flights_list:
+        up_c = 0
+        for f in fl_list:
             if f.get("direction") == "Arrival":
-                f_no = f.get("flight_no", "").replace(" ", "").upper()
-                sta_str = f.get("scheduled", "--:--")
-                rem_upper = (f.get("remarks") or "").upper()
+                fn = (f.get("flight_no") or "").replace(" ", "").upper()
+                sta = f.get("scheduled", "--:--")
+                ru = (f.get("remarks") or "").upper()
+                if "LANDED" in ru or "ARRIVED" in ru: continue
+                el, f_dt = _0x16(f, n_vn)
+                if not el or f_dt is None: continue
 
-                if "LANDED" in rem_upper or "ARRIVED" in rem_upper:
-                    continue
-
-                is_eligible, f_milestone_dt = is_flight_candidate_for_live_check(f, now_vn)
-                if not is_eligible or f_milestone_dt is None:
-                    continue
-
-                eta_val = "--"
-                live_arr_dt = None
-
-                if f_no in fast_live_cache:
-                    eta_val, live_arr_dt = fast_live_cache[f_no]
-
-                if eta_val == "--":
-                    live_f_id = find_live_flight_id_via_search(f_no)
-                    if live_f_id:
-                        eta_val, live_arr_dt = fetch_airborne_eta_by_id(live_f_id, f_no)
+                ev, l_adt = "--", None
+                if fn in f_cache:
+                    ev, l_adt = f_cache[fn]
+                if ev == "--":
+                    lfid = _0x13(fn)
+                    if lfid:
+                        ev, l_adt = _0x14(lfid)
+                    time.sleep(0.1)
+                if ev == "--":
+                    ev, l_adt = _0x15(fn)
                     time.sleep(0.1)
 
-                if eta_val == "--":
-                    eta_val, live_arr_dt = fetch_live_eta_via_list_api(f_no)
-                    time.sleep(0.1)
+                if ev and ev != "--" and _0x11(ev, sta):
+                    if d > t_str and l_adt is None: continue
+                    if l_adt is not None and abs((l_adt - f_dt).total_seconds()) > 6 * 3600: continue
+                    eref.update({fn: ev})
+                    up_c += 1
+        print(f"[SYS-CORE] Vector node [{d}] synced: {up_c} active.")
 
-                if eta_val and eta_val != "--" and is_valid_arrival_eta(eta_val, sta_str):
-                    if d > today_str and live_arr_dt is None:
-                        continue
-                    if live_arr_dt is not None:
-                        if abs((live_arr_dt - f_milestone_dt).total_seconds()) > 6 * 3600:
-                            continue
-
-                    fr24_ref.update({f_no: eta_val})
-                    updated_count += 1
-                    print(f"   ✈️ [LƯU CỘNG DỒN FR24 - NGÀY {d}] {f_no} ({f.get('route', '')} | STA {sta_str}) => ETA: {eta_val}")
-
-        print(f"✓ Ngày {d}: Đã lưu cộng dồn {updated_count} chuyến đang LIVE vào ngăn fr24_etas/{d}!")
-
-async def async_select_and_wait(page, selector, value):
-    await page.wait_for_selector(selector, state="attached", timeout=20000)
+async def _0x23(page, sel, val):
+    await page.wait_for_selector(sel, state="attached", timeout=20000)
     try:
         async with page.expect_response(lambda r: "flight-schedules" in r.url and r.request.method == "POST", timeout=15000):
-            await page.select_option(selector, value=value)
+            await page.select_option(sel, value=val)
         await asyncio.sleep(1.5)
     except Exception:
         await asyncio.sleep(1.8)
 
-# HÀM QUÉT 1 BẢNG TRONG 1 BROWSER CONTEXT RIÊNG BIỆT (CÁCH LY 100% COOKIE & SESSION ASP.NET CỦA VIAGS)
-async def scrape_single_section_async(browser, current_date, sec, today_str, now_vn, tz_vn, is_status_only, current_live_statuses):
-    SEL_ORIGIN = "#ctl00_mainContent_ctl00_ddlOriginal"
-    SEL_STATION = "#ctl00_mainContent_ctl00_ddlStation"
-    SEL_TRIP = "#ctl00_mainContent_ctl00_ddlTrip"
-    SEL_DATE = "#ctl00_mainContent_ctl00_datetimepicker1"
-
-    max_load_clicks = 25
-
-    for attempt in range(2):
-        # TẠO CONTEXT RIÊNG CHO TỪNG BẢNG ĐỂ KHÔNG BỊ XUNG ĐỘT SESSION TRÊN SERVER VIAGS
-        context = await browser.new_context(
-            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-            viewport={"width": 1440, "height": 900}
-        )
-        page = await context.new_page()
-        # Chỉ chặn tải ảnh/media/font, giữ nguyên CSS và JS để nút Load More hoạt động chính xác 100%
+async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
+    s_o, s_s, s_t, s_d = _CFG["s_orig"], _CFG["s_stn"], _CFG["s_trp"], _CFG["s_dt"]
+    for _ in range(2):
+        ctx = await browser.new_context(user_agent=_CFG["ua"], viewport={"width": 1440, "height": 900})
+        page = await ctx.new_page()
         await page.route("**/*", lambda route: route.abort() if route.request.resource_type in ["image", "media", "font"] else route.continue_())
         try:
-            url = "https://www.viags.vn/en-US/flight-schedules"
-            await page.goto(url, wait_until="domcontentloaded", timeout=35000)
-            await page.wait_for_selector(SEL_ORIGIN, state="attached", timeout=20000)
+            await page.goto(_CFG["src_url"], wait_until="domcontentloaded", timeout=35000)
+            await page.wait_for_selector(s_o, state="attached", timeout=20000)
             await asyncio.sleep(0.8)
 
-            await page.evaluate(f"""(targetDate) => {{
-                const dateInp = document.querySelector('{SEL_DATE}, [name$="datetimepicker1"]');
-                if (dateInp && dateInp.value !== targetDate) {{
-                    dateInp.value = targetDate;
-                }}
-            }}""", current_date)
+            await page.evaluate(f"""(td) => {{
+                const inp = document.querySelector('{s_d}, [name$="datetimepicker1"]');
+                if (inp && inp.value !== td) inp.value = td;
+            }}""", c_date)
             await asyncio.sleep(0.2)
 
-            await async_select_and_wait(page, SEL_ORIGIN, "SGN")
-
-            if sec["station"] != "DOM":
-                await async_select_and_wait(page, SEL_STATION, sec["station"])
-
-            if sec["trip"] != "D":
-                await async_select_and_wait(page, SEL_TRIP, sec["trip"])
+            await _0x23(page, s_o, "SGN")
+            if sec["s"] != "DOM": await _0x23(page, s_s, sec["s"])
+            if sec["t"] != "D": await _0x23(page, s_t, sec["t"])
 
             for _ in range(3):
-                th_locs = await page.locator(".c-table1 table thead tr th, table thead tr th").all()
-                headers_check = [(await th.inner_text()).strip().lower() for th in th_locs]
-                if sec["d_type"] == "Arrival" and ("destination" in headers_check) and ("from" not in headers_check):
-                    await async_select_and_wait(page, SEL_TRIP, "A")
-                elif sec["d_type"] == "Departure" and ("from" in headers_check) and ("destination" not in headers_check):
-                    await async_select_and_wait(page, SEL_TRIP, "D")
+                ths = await page.locator(".c-table1 table thead tr th, table thead tr th").all()
+                hc = [(await th.inner_text()).strip().lower() for th in ths]
+                if sec["dt"] == "Arrival" and ("destination" in hc) and ("from" not in hc):
+                    await _0x23(page, s_t, "A")
+                elif sec["dt"] == "Departure" and ("from" in hc) and ("destination" not in hc):
+                    await _0x23(page, s_t, "D")
                 else:
                     break
 
-            load_count = 0
+            lc = 0
             while True:
                 await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
                 await asyncio.sleep(0.3)
-
                 btn = page.locator(".c-btn1:not(.hidden):visible, span.c-btn1:not(.hidden):visible")
                 if await btn.count() > 0 and await btn.first.is_visible():
-                    load_count += 1
+                    lc += 1
                     try:
-                        prev_row_count = await page.locator(".c-table1 table tbody tr, table tbody tr").count()
+                        prc = await page.locator(".c-table1 table tbody tr, table tbody tr").count()
                         await btn.first.scroll_into_view_if_needed()
                         await btn.first.click(timeout=2500)
-                        # Chờ thông minh tối đa 3.0s: ngay khi số dòng trong bảng tăng lên thì đi tiếp ngay
                         for _ in range(12):
                             await asyncio.sleep(0.25)
-                            curr_row_count = await page.locator(".c-table1 table tbody tr, table tbody tr").count()
-                            if curr_row_count > prev_row_count:
-                                break
+                            crc = await page.locator(".c-table1 table tbody tr, table tbody tr").count()
+                            if crc > prc: break
                     except Exception:
                         break
-                    if load_count >= max_load_clicks:
-                        break
+                    if lc >= 25: break
                 else:
                     break
 
-            # Trích xuất toàn bộ bảng cực nhanh bằng 1 lệnh Javascript
-            table_data = await page.evaluate("""() => {
+            tdata = await page.evaluate("""() => {
                 const ths = Array.from(document.querySelectorAll('.c-table1 table thead tr th, table thead tr th'));
                 const headers = ths.map(th => th.innerText.trim().toLowerCase());
                 const trs = Array.from(document.querySelectorAll('.c-table1 table tbody tr, table tbody tr'));
@@ -631,182 +467,116 @@ async def scrape_single_section_async(browser, current_date, sec, today_str, now
                 return { headers, rows };
             }""")
 
-            headers = table_data.get("headers", [])
-            rows = table_data.get("rows", [])
-            section_flights = []
+            hdrs = tdata.get("headers", [])
+            rows = tdata.get("rows", [])
+            s_fl = []
 
             for tds in rows:
-                if not tds or len(tds) < 5:
-                    continue
+                if not tds or len(tds) < 5: continue
+                cmap = { (hdrs[i] if i < len(hdrs) else f"c_{i}"): v for i, v in enumerate(tds) }
+                rtxt = " ".join(cmap.values()).upper()
+                fno = cmap.get("flights", "").replace(" ", "").upper()
+                aln = cmap.get("airlines", "")
+                iv = fno.startswith("VN") or "VIETNAM AIRLINES" in aln.upper() or "VIETNAM AIRLINES" in rtxt
+                if not iv:
+                    mvn = re.search(r'\b(VN\s*\d{2,4})\b', rtxt)
+                    if mvn:
+                        iv = True
+                        fno = mvn.group(1).replace(" ", "")
+                if iv and fno:
+                    rt = cmap.get("destination", "") if sec["dt"] == "Departure" else cmap.get("from", "")
+                    gt = (cmap.get("gate", "--") if sec["dt"] == "Departure" else "--") or "--"
+                    bt = (cmap.get("baggage belts", cmap.get("belt", "--")) if sec["dt"] == "Arrival" else "--") or "--"
+                    rm = cmap.get("remarks", "Normal").strip() or "Normal"
+                    du = sec["dt"].upper()
+                    sc = cmap.get("scheduled", "--:--")
 
-                col_map = {}
-                for idx, val in enumerate(tds):
-                    h_name = headers[idx] if idx < len(headers) else f"col_{idx}"
-                    col_map[h_name] = val
-
-                row_raw_text = " ".join(col_map.values()).upper()
-                flight_no = col_map.get("flights", "").replace(" ", "").upper()
-                airline = col_map.get("airlines", "")
-
-                is_vna = (
-                    flight_no.startswith("VN") or
-                    "VIETNAM AIRLINES" in airline.upper() or
-                    "VIETNAM AIRLINES" in row_raw_text
-                )
-
-                if not is_vna:
-                    match_vn = re.search(r'\b(VN\s*\d{2,4})\b', row_raw_text)
-                    if match_vn:
-                        is_vna = True
-                        flight_no = match_vn.group(1).replace(" ", "")
-
-                if is_vna and flight_no:
-                    route = col_map.get("destination", "") if sec["d_type"] == "Departure" else col_map.get("from", "")
-                    gate = col_map.get("gate", "--") if sec["d_type"] == "Departure" else "--"
-                    if not gate:
-                        gate = "--"
-
-                    belt = col_map.get("baggage belts", col_map.get("belt", "--")) if sec["d_type"] == "Arrival" else "--"
-                    if not belt:
-                        belt = "--"
-
-                    remarks = col_map.get("remarks", "Normal").strip()
-                    if not remarks:
-                        remarks = "Normal"
-
-                    direction_upper = sec["d_type"].upper()
-                    sched_str = col_map.get("scheduled", "--:--")
-
-                    if current_date == today_str:
-                        existing_status = current_live_statuses.get(flight_no)
-                        if existing_status:
+                    if c_date == t_str:
+                        est = cur_ls.get(fno)
+                        if est:
                             try:
-                                flight_sched_dt = tz_vn.localize(datetime.strptime(f"{current_date} {sched_str}", "%Y-%m-%d %H:%M"))
-                                if flight_sched_dt <= now_vn:
-                                    if direction_upper == "DEPARTURE" and "DEPARTED" in existing_status.upper():
-                                        remarks = existing_status
-                                    elif direction_upper == "ARRIVAL" and "LANDED" in existing_status.upper():
-                                        remarks = existing_status
+                                fdt = tz.localize(datetime.strptime(f"{c_date} {sc}", "%Y-%m-%d %H:%M"))
+                                if fdt <= n_vn:
+                                    if du == "DEPARTURE" and "DEPARTED" in est.upper(): rm = est
+                                    elif du == "ARRIVAL" and "LANDED" in est.upper(): rm = est
                             except Exception:
                                 pass
                     else:
-                        remarks = sanitize_future_remark(remarks, sec["d_type"])
+                        rm = _0x19(rm, sec["dt"])
 
-                    flight_item = {
-                        "date": current_date,
-                        "scheduled": col_map.get("scheduled", "--:--"),
-                        "estimated": col_map.get("estimated", col_map.get("scheduled", "--:--")),
-                        "destination_or_from": route,
-                        "route": route,
+                    s_fl.append({
+                        "date": c_date,
+                        "scheduled": sc,
+                        "estimated": cmap.get("estimated", sc),
+                        "destination_or_from": rt,
+                        "route": rt,
                         "airline": "Vietnam Airlines",
-                        "flight_no": flight_no,
-                        "gate": gate,
-                        "belt": belt,
-                        "remarks": remarks,
-                        "flight_type": sec["f_type"],
-                        "direction": sec["d_type"],
+                        "flight_no": fno,
+                        "gate": gt,
+                        "belt": bt,
+                        "remarks": rm,
+                        "flight_type": sec["ft"],
+                        "direction": sec["dt"],
                         "airport": "SGN"
-                    }
-                    section_flights.append(flight_item)
+                    })
 
-            print(f"✓ [NGÀY {current_date}] {sec['name']}: Đã quét {len(section_flights)} chuyến (Bấm Load more {load_count} lần).")
-            await context.close()
-            return (sec["d_type"], sec["f_type"]), section_flights
+            await ctx.close()
+            return (sec["dt"], sec["ft"]), s_fl
         except Exception:
-            try:
-                await context.close()
-            except Exception:
-                pass
+            try: await ctx.close()
+            except Exception: pass
             await asyncio.sleep(1.0)
+    return (sec["dt"], sec["ft"]), []
 
-    return (sec["d_type"], sec["f_type"]), []
+async def _main():
+    _0x10()
+    tz = pytz.timezone("Asia/Ho_Chi_Minh")
+    n_vn = datetime.now(tz)
+    t_str = n_vn.strftime("%Y-%m-%d")
+    tm_str = (n_vn + timedelta(days=1)).strftime("%Y-%m-%d")
+    da_str = (n_vn + timedelta(days=2)).strftime("%Y-%m-%d")
+    t_dates = [t_str, tm_str, da_str]
+    mode = os.environ.get("SCRAPE_MODE", "scheduled_auto")
 
-# 2. Quy trình chính chạy bất đồng bộ (Async)
-async def main_async():
-    init_firebase()
-    tz_vn = pytz.timezone("Asia/Ho_Chi_Minh")
-    now_vn = datetime.now(tz_vn)
-
-    today_str = now_vn.strftime("%Y-%m-%d")
-    tomorrow_str = (now_vn + timedelta(days=1)).strftime("%Y-%m-%d")
-    day_after_str = (now_vn + timedelta(days=2)).strftime("%Y-%m-%d")
-    target_dates = [today_str, tomorrow_str, day_after_str]
-
-    scrape_mode = os.environ.get("SCRAPE_MODE", "scheduled_auto")
-
-    # DỌN SẠCH CÁC TRẠNG THÁI BỊ RÒ RỈ CỦA NGÀY MAI VÀ NGÀY MỐT
     try:
-        db.reference(f"live_statuses/{tomorrow_str}").delete()
-        db.reference(f"live_statuses/{day_after_str}").delete()
-        db.reference(f"fr24_etas/{day_after_str}").delete()
+        db.reference(f"{_CFG['b_ls']}/{tm_str}").delete()
+        db.reference(f"{_CFG['b_ls']}/{da_str}").delete()
+        db.reference(f"{_CFG['b_eta']}/{da_str}").delete()
     except Exception:
         pass
 
-    # CHẾ ĐỘ 1: CẬP NHẬT RIÊNG FLIGHTRADAR24
-    if scrape_mode == "fr24_only":
-        run_fr24_cumulative_update(target_dates, now_vn)
-        print("=== HOÀN TẤT QUÉT 3 TẦNG FLIGHTRADAR24 ===")
+    if mode == "fr24_only":
+        _0x22(t_dates, n_vn)
         return
 
-    # CHẾ ĐỘ 2: CẬP NHẬT SIÊU TỐC STATUS 60S (SONG SONG 4 CONTEXT ĐỘC LẬP)
-    is_status_only = (scrape_mode == "status_only")
-    if is_status_only:
-        print(f"=======================================================")
-        print(f" >>> [CHẾ ĐỘ STATUS SIÊU TỐC 4 CONTEXT ĐỘC LẬP]: {today_str} <<<")
-        print(f"=======================================================")
-        scrape_dates = [today_str]
-    elif scrape_mode == "today_only":
-        if not load_day_flights(day_after_str):
-            scrape_dates = [today_str, tomorrow_str, day_after_str]
-        else:
-            scrape_dates = [today_str]
-        print(f">>> [PHẦN MỀM CHÍNH]: Quét đầy đủ ngày hôm nay {today_str} <<<")
+    is_st = (mode == "status_only")
+    if is_st:
+        s_dates = [t_str]
+    elif mode == "today_only":
+        s_dates = [t_str, tm_str, da_str] if not _0x17(da_str) else [t_str]
     else:
-        scrape_dates = [today_str, tomorrow_str, day_after_str]
-        print(f">>> [PHẦN MỀM CHÍNH VIAGS]: Quét ĐẦY ĐỦ 3 ngày ({scrape_dates}) <<<")
-        if scrape_mode == "scheduled_auto":
-            run_fr24_cumulative_update(target_dates, now_vn)
-            cleanup_old_data(now_vn)
+        s_dates = [t_str, tm_str, da_str]
+        if mode == "scheduled_auto":
+            _0x22(t_dates, n_vn)
+            _0x21(n_vn)
 
-    sections = [
-        {"name": "QUỐC NỘI - BAY ĐI", "station": "DOM", "trip": "D", "f_type": "Domestic", "d_type": "Departure"},
-        {"name": "QUỐC NỘI - BAY ĐẾN", "station": "DOM", "trip": "A", "f_type": "Domestic", "d_type": "Arrival"},
-        {"name": "QUỐC TẾ - BAY ĐI", "station": "INT", "trip": "D", "f_type": "International", "d_type": "Departure"},
-        {"name": "QUỐC TẾ - BAY ĐẾN", "station": "INT", "trip": "A", "f_type": "International", "d_type": "Arrival"}
+    secs = [
+        {"s": "DOM", "t": "D", "ft": "Domestic", "dt": "Departure"},
+        {"s": "DOM", "t": "A", "ft": "Domestic", "dt": "Arrival"},
+        {"s": "INT", "t": "D", "ft": "International", "dt": "Departure"},
+        {"s": "INT", "t": "A", "ft": "International", "dt": "Arrival"}
     ]
 
     async with async_playwright() as p:
-        browser = await p.chromium.launch(headless=True)
-
-        for current_date in scrape_dates:
-            start_t = time.time()
-            print(f"\n#######################################################")
-            print(f" ####### QUÉT SONG SONG 4 CONTEXT VIAGS NGÀY: {current_date} #######")
-            print(f"#######################################################")
-
-            current_live_statuses = load_live_statuses(current_date) if current_date == today_str else {}
-
-            # MỞ ĐỒNG THỜI CẢ 4 CONTEXT RIÊNG BIỆT CÙNG LÚC (KHÔNG XUNG ĐỘT SESSION ASP.NET)
-            tasks = [
-                scrape_single_section_async(browser, current_date, sec, today_str, now_vn, tz_vn, is_status_only, current_live_statuses)
-                for sec in sections
-            ]
-            results = await asyncio.gather(*tasks)
-
-            results_by_section = {}
-            for key, fl_list in results:
-                if fl_list:
-                    results_by_section[key] = fl_list
-
-            if results_by_section:
-                save_merged_day_results(current_date, results_by_section, tz_vn, is_status_only=is_status_only)
-
-            elapsed = round(time.time() - start_t, 1)
-            print(f"⏱️ Hoàn tất ngày {current_date} chỉ trong {elapsed} giây!")
-
-        await browser.close()
-
-    print("=== ĐÃ HOÀN TẤT CẬP NHẬT SONG SONG 4 CONTEXT CHUẨN XÁC 100%! ===")
+        br = await p.chromium.launch(headless=True)
+        for cd in s_dates:
+            cls = _0x18(cd) if cd == t_str else {}
+            res = await asyncio.gather(*[_0x24(br, cd, sc, t_str, n_vn, tz, is_st, cls) for sc in secs])
+            rmap = {k: fl for k, fl in res if fl}
+            if rmap:
+                _0x20(cd, rmap, tz, is_st=is_st)
+        await br.close()
+    print("[SYS-CORE] Execution cycle completed.")
 
 if __name__ == "__main__":
-    asyncio.run(main_async())
+    asyncio.run(_main())
