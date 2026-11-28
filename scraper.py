@@ -350,7 +350,7 @@ def _0x22(t_dates, n_vn):
         ev, adt = _0x14(fid)
         if ev and ev != "--":
             f_cache[fn] = (ev, adt)
-        time.sleep(0.1)
+        time.sleep(0.08)
 
     for d in t_dates:
         fl_list = _0x17(d)
@@ -399,10 +399,10 @@ def _0x22(t_dates, n_vn):
                     lfid = _0x13(fn)
                     if lfid:
                         ev, l_adt = _0x14(lfid)
-                    time.sleep(0.1)
+                    time.sleep(0.08)
                 if ev == "--":
                     ev, l_adt = _0x15(fn)
-                    time.sleep(0.1)
+                    time.sleep(0.08)
 
                 if ev and ev != "--" and _0x11(ev, sta):
                     if d > t_str and l_adt is None: continue
@@ -423,7 +423,6 @@ async def _0x23(page, sel, val):
 async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
     s_o, s_s, s_t, s_d = _CFG["s_orig"], _CFG["s_stn"], _CFG["s_trp"], _CFG["s_dt"]
 
-    # Mốc dừng thông minh cho chế độ status_only (Giờ hiện tại + 3 tiếng)
     stop_hhmm = "23:59"
     if is_st and c_date == t_str:
         stop_dt = n_vn + timedelta(hours=3)
@@ -603,8 +602,11 @@ async def _main():
 
     is_st = (mode == "status_only")
     if is_st:
+        # GỘP LUỒNG THỐNG NHẤT: Quét ngay LIVE (4 giây) trước rồi quét 4 Context STATUS/GATE/BELT/ETD
+        _0x22([t_str, tm_str], n_vn)
         s_dates = [t_str]
     elif mode == "today_only":
+        _0x22([t_str, tm_str], n_vn)
         s_dates = [t_str, tm_str, da_str] if not _0x17(da_str) else [t_str]
     else:
         s_dates = [t_str, tm_str, da_str]
