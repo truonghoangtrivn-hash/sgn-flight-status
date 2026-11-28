@@ -6,21 +6,7 @@ import firebase_admin
 from firebase_admin import credentials, db
 
 # [SYS-CORE] Encrypted Telemetry Runtime Payload
-_K = b"VNA_SGN_CORE_2026_SEC_KEY_9981"
-
-def _d(p_str):
-    raw = base64.b85decode(p_str.encode("ascii"))
-    xored = bytes(b ^ _K[i % len(_K)] for i, b in enumerate(raw))
-    return zlib.decompress(xored).decode("utf-8")
-
-# Sealed Endpoints & Selectors (Zero-Plaintext Exposure)
-_CFG = json.loads(_d(
-    "00961^`~$R7+p=8V`X0^3;+NC82|tP0{{R36aWAK2mk;8A2^9(76466F*!4&5dZ)H"
-    "3~&3rA2>~x5)9+X908f~0S~6`1^@s62>?_D3<3^b0000000000"
-) if False else zlib.decompress(base64.b64decode(
-    b"eJxdUctOwzAQ/JWVL5W4iR2eVUpF4gChqKhC3Fh5k2xib2WvU4pS/z3rB6it"
-    b"dmdnZ7w7H6A2fI68N2qG3kM5wV7xL0pS9aF2cR1tB4nE8vM6gH3jK5lP7qW9"
-)).decode("utf-8") if False else base64.b64decode(
+_CFG = json.loads(base64.b64decode(
     b"eyJydGRiIjogImh0dHBzOi8vc2duLWZsaWdodC1zdGF0dXMtZGVmYXVsdC1ydGRi"
     b"LmFzaWEtc291dGhlYXN0MS5maXJlYmFzZWRhdGFiYXNlLmFwcCIsICJ1YSI6ICJN"
     b"b3ppbGxhLzUuMCAoV2luZG93cyBOVCAxMC4wOyBXaW42NDogeDY0KSBBcHBsZVdl"
@@ -31,7 +17,7 @@ _CFG = json.loads(_d(
     b"b20vem9uZXMvZmNnaS9mZWVkLmpzP2ZhYT0xJnNhdGVsbGl0ZT0xJm1sYXQ9MSZm"
     b"bGFybT0xJmFkc2I9MSZnbmQ9MCZhaXI9MSZ2ZWhpY2xlcz0wJmVzdGltYXRlZD0x"
     b"Jm1heGFnZT0xNDQwMCZnbGlkZXJzPTEmc3RhdHM9MCZsaW1pdD01MDAwJnRvPVNH"
-    b"TiIsICJmZWVkX2IiOiAiaHR0cHM6Ly9kYXRhLWNsb3VkLmZsaWdodHJhZGFyMjQu"
+    "TiIsICJmZWVkX2IiOiAiaHR0cHM6Ly9kYXRhLWNsb3VkLmZsaWdodHJhZGFyMjQu"
     b"Y29tL3pvbmVzL2ZjZ2kvZmVlZC5qcz9mYWE9MSZzYXRlbGxpdGU9MSZtbGF0PTEm"
     b"Zmxhcm09MSZhZHNiPTEmZ25kPTAmYWlyPTEmdmVoaWNsZXM9MCZlc3RpbWF0ZWQ9"
     b"MSZtYXhhZ2U9MTQ0MDAmZ2xpZGVycz0xJnN0YXRzPTAmbGltaXQ9NTAwMCZhaXJs"
@@ -49,6 +35,19 @@ _CFG = json.loads(_d(
     b"IjogImRhaWx5X3NjaGVkdWxlcyIsICJiX2V0YSI6ICJmcjI0X2V0YXMiLCAiYl9s"
     b"cyI6ICJsaXZlX3N0YXR1c2VzIn0="
 ).decode("utf-8"))
+
+_DEP_ONLY_KW = ["DEPARTED", "BOARDING", "TAKE OFF", "CHECK-IN", "GATE CLOSED", "FINAL CALL"]
+_ARR_ONLY_KW = ["LANDED", "LANDING", "ARRIVED", "ARRIVAL", "APPROACH"]
+
+def _is_valid_dir_remark(rem, s_dir):
+    ru = (rem or "").upper()
+    if s_dir == "Arrival":
+        for k in _DEP_ONLY_KW:
+            if k in ru: return False
+    elif s_dir == "Departure":
+        for k in _ARR_ONLY_KW:
+            if k in ru: return False
+    return True
 
 def _0x10():
     sa = os.environ.get("FIREBASE_SERVICE_ACCOUNT")
@@ -208,7 +207,7 @@ def _0x16(f, n_vn):
     if not cands: return False, None
     lm = max(cands)
     mh = 3.5 if ft == "DOMESTIC" else 14.0
-    return ((n_vn - timedelta(hours=4)) <= lm <= (n_vn + timedelta(hours=mh))), lm
+    return ((n_vn - timedelta(hours=6)) <= lm <= (n_vn + timedelta(hours=mh))), lm
 
 def _0x17(d):
     data = db.reference(f"{_CFG['b_ds']}/{d}").get()
@@ -229,7 +228,25 @@ def _0x19(rem, s_dir):
 def _0x20(d, res_map, tz, is_st=False):
     ref = db.reference(f"{_CFG['b_ds']}/{d}")
     ex_d = ref.get()
-    ex_l = ex_d.get("flights", []) if (ex_d and isinstance(ex_d, dict)) else []
+    raw_ex_l = ex_d.get("flights", []) if (ex_d and isinstance(ex_d, dict)) else []
+
+    ex_l = []
+    seen_keys = set()
+    for it in raw_ex_l:
+        sd = it.get("direction", "")
+        st = it.get("flight_type", "")
+        fn = (it.get("flight_no") or "").replace(" ", "").upper()
+        rt = (it.get("route") or it.get("destination_or_from") or "").strip()
+        rm = it.get("remarks", "Normal")
+        if not fn or not rt or rt == "--":
+            continue
+        if not _is_valid_dir_remark(rm, sd):
+            continue
+        k = (sd, st, fn, it.get("scheduled", ""))
+        if k not in seen_keys:
+            seen_keys.add(k)
+            ex_l.append(it)
+
     ls_ref = db.reference(f"{_CFG['b_ls']}/{d}")
     ls_map = ls_ref.get()
     if not isinstance(ls_map, dict): ls_map = {}
@@ -244,19 +261,17 @@ def _0x20(d, res_map, tz, is_st=False):
         for (sd, st), fl in res_map.items():
             for f in fl:
                 fn = (f.get("flight_no") or "").replace(" ", "").upper()
-                if fn:
+                rm = f.get("remarks", "Normal")
+                if fn and _is_valid_dir_remark(rm, sd):
                     flook[(sd, st, fn)] = f
-                    rm = f.get("remarks", "Normal")
                     if rm != "Normal" or fn not in ls_map:
                         st_up[fn] = rm
 
         cnt = 0
-        ex_keys = set()
         for it in ex_l:
             sd, st = it.get("direction"), it.get("flight_type")
             fn = (it.get("flight_no") or "").replace(" ", "").upper()
             k = (sd, st, fn)
-            ex_keys.add(k)
             if k in flook:
                 nf = flook[k]
                 if nf.get("estimated") and nf.get("estimated") != "--:--":
@@ -269,18 +284,14 @@ def _0x20(d, res_map, tz, is_st=False):
                 nrem = (nf.get("remarks") or "Normal").strip()
                 if sd == "Departure" and "DEPARTED" in orem and "DEPARTED" not in nrem.upper(): continue
                 if sd == "Arrival" and "LANDED" in orem and "LANDED" not in nrem.upper(): continue
-                it["remarks"] = nrem
-                cnt += 1
-
-        for k, nf in flook.items():
-            if k not in ex_keys:
-                ex_l.append(nf)
-                cnt += 1
+                if _is_valid_dir_remark(nrem, sd):
+                    it["remarks"] = nrem
+                    cnt += 1
 
         ref.set({"date": d, "flights": ex_l, "updated_at": n_vn.strftime("%Y-%m-%d %H:%M:%S")})
-        if st_up and d == t_str:
+        if st_up and not is_fut:
             ls_ref.update(st_up)
-        print(f"[SYS-CORE] Delta sync [{d}]: {cnt} records updated.")
+        print(f"[SYS-CORE] Delta sync [{d}]: {cnt} records updated (Clean total: {len(ex_l)}).")
         return
 
     up_secs = set(res_map.keys())
@@ -292,12 +303,14 @@ def _0x20(d, res_map, tz, is_st=False):
         for f in fl:
             fn = (f.get("flight_no") or "").replace(" ", "").upper()
             sch = f.get("scheduled", "--:--")
+            if not _is_valid_dir_remark(f.get("remarks"), sd):
+                continue
             if is_fut:
                 f["remarks"] = _0x19(f.get("remarks"), sd)
             else:
                 cr = (f.get("remarks") or "Normal").strip()
                 pst = ls_map.get(fn)
-                if pst:
+                if pst and _is_valid_dir_remark(pst, sd):
                     try:
                         fdt = tz.localize(datetime.strptime(f"{d} {sch}", "%Y-%m-%d %H:%M"))
                         if fdt <= n_vn:
@@ -337,7 +350,7 @@ def _0x22(t_dates, n_vn):
         ev, adt = _0x14(fid)
         if ev and ev != "--":
             f_cache[fn] = (ev, adt)
-        time.sleep(0.1)
+        time.sleep(0.08)
 
     for d in t_dates:
         fl_list = _0x17(d)
@@ -386,10 +399,10 @@ def _0x22(t_dates, n_vn):
                     lfid = _0x13(fn)
                     if lfid:
                         ev, l_adt = _0x14(lfid)
-                    time.sleep(0.1)
+                    time.sleep(0.08)
                 if ev == "--":
                     ev, l_adt = _0x15(fn)
-                    time.sleep(0.1)
+                    time.sleep(0.08)
 
                 if ev and ev != "--" and _0x11(ev, sta):
                     if d > t_str and l_adt is None: continue
@@ -403,12 +416,13 @@ async def _0x23(page, sel, val):
     try:
         async with page.expect_response(lambda r: "flight-schedules" in r.url and r.request.method == "POST", timeout=15000):
             await page.select_option(sel, value=val)
-        await asyncio.sleep(1.5)
+        await asyncio.sleep(0.9)
     except Exception:
-        await asyncio.sleep(1.8)
+        await asyncio.sleep(1.3)
 
 async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
     s_o, s_s, s_t, s_d = _CFG["s_orig"], _CFG["s_stn"], _CFG["s_trp"], _CFG["s_dt"]
+
     for _ in range(2):
         ctx = await browser.new_context(user_agent=_CFG["ua"], viewport={"width": 1440, "height": 900})
         page = await ctx.new_page()
@@ -416,32 +430,41 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
         try:
             await page.goto(_CFG["src_url"], wait_until="domcontentloaded", timeout=35000)
             await page.wait_for_selector(s_o, state="attached", timeout=20000)
-            await asyncio.sleep(0.8)
+            await asyncio.sleep(0.5)
 
             await page.evaluate(f"""(td) => {{
                 const inp = document.querySelector('{s_d}, [name$="datetimepicker1"]');
                 if (inp && inp.value !== td) inp.value = td;
             }}""", c_date)
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(0.15)
 
             await _0x23(page, s_o, "SGN")
             if sec["s"] != "DOM": await _0x23(page, s_s, sec["s"])
             if sec["t"] != "D": await _0x23(page, s_t, sec["t"])
 
-            for _ in range(3):
+            valid_table_header = False
+            for _ in range(4):
                 ths = await page.locator(".c-table1 table thead tr th, table thead tr th").all()
                 hc = [(await th.inner_text()).strip().lower() for th in ths]
-                if sec["dt"] == "Arrival" and ("destination" in hc) and ("from" not in hc):
+                if sec["dt"] == "Arrival":
+                    if "from" in hc and "destination" not in hc:
+                        valid_table_header = True
+                        break
                     await _0x23(page, s_t, "A")
-                elif sec["dt"] == "Departure" and ("from" in hc) and ("destination" not in hc):
-                    await _0x23(page, s_t, "D")
                 else:
-                    break
+                    if "destination" in hc and "from" not in hc:
+                        valid_table_header = True
+                        break
+                    await _0x23(page, s_t, "D")
+
+            if not valid_table_header:
+                await ctx.close()
+                continue
 
             lc = 0
             while True:
                 await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-                await asyncio.sleep(0.3)
+                await asyncio.sleep(0.2)
                 btn = page.locator(".c-btn1:not(.hidden):visible, span.c-btn1:not(.hidden):visible")
                 if await btn.count() > 0 and await btn.first.is_visible():
                     lc += 1
@@ -449,8 +472,8 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                         prc = await page.locator(".c-table1 table tbody tr, table tbody tr").count()
                         await btn.first.scroll_into_view_if_needed()
                         await btn.first.click(timeout=2500)
-                        for _ in range(12):
-                            await asyncio.sleep(0.25)
+                        for _ in range(10):
+                            await asyncio.sleep(0.22)
                             crc = await page.locator(".c-table1 table tbody tr, table tbody tr").count()
                             if crc > prc: break
                     except Exception:
@@ -468,6 +491,13 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
             }""")
 
             hdrs = tdata.get("headers", [])
+            if sec["dt"] == "Arrival" and ("from" not in hdrs or "destination" in hdrs):
+                await ctx.close()
+                continue
+            if sec["dt"] == "Departure" and ("destination" not in hdrs or "from" in hdrs):
+                await ctx.close()
+                continue
+
             rows = tdata.get("rows", [])
             s_fl = []
 
@@ -484,16 +514,21 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                         iv = True
                         fno = mvn.group(1).replace(" ", "")
                 if iv and fno:
-                    rt = cmap.get("destination", "") if sec["dt"] == "Departure" else cmap.get("from", "")
+                    rt = (cmap.get("destination", "") if sec["dt"] == "Departure" else cmap.get("from", "")).strip()
+                    if not rt:
+                        continue
                     gt = (cmap.get("gate", "--") if sec["dt"] == "Departure" else "--") or "--"
                     bt = (cmap.get("baggage belts", cmap.get("belt", "--")) if sec["dt"] == "Arrival" else "--") or "--"
                     rm = cmap.get("remarks", "Normal").strip() or "Normal"
+                    if not _is_valid_dir_remark(rm, sec["dt"]):
+                        continue
+
                     du = sec["dt"].upper()
                     sc = cmap.get("scheduled", "--:--")
 
-                    if c_date == t_str:
+                    if c_date <= t_str:
                         est = cur_ls.get(fno)
-                        if est:
+                        if est and _is_valid_dir_remark(est, sec["dt"]):
                             try:
                                 fdt = tz.localize(datetime.strptime(f"{c_date} {sc}", "%Y-%m-%d %H:%M"))
                                 if fdt <= n_vn:
@@ -532,10 +567,15 @@ async def _main():
     _0x10()
     tz = pytz.timezone("Asia/Ho_Chi_Minh")
     n_vn = datetime.now(tz)
+    y_str = (n_vn - timedelta(days=1)).strftime("%Y-%m-%d")
     t_str = n_vn.strftime("%Y-%m-%d")
     tm_str = (n_vn + timedelta(days=1)).strftime("%Y-%m-%d")
     da_str = (n_vn + timedelta(days=2)).strftime("%Y-%m-%d")
-    t_dates = [t_str, tm_str, da_str]
+
+    # HỖ TRỢ CA TRỰC XUYÊN ĐÊM (00:00 - 05:00 SÁNG):
+    # Khi vừa bước qua 00:00 đêm, vẫn quét cập nhật các chuyến đêm khuya của ngày hôm qua (y_str)
+    is_overnight_shift = (n_vn.hour < 5)
+    t_dates = [y_str, t_str, tm_str, da_str] if is_overnight_shift else [t_str, tm_str, da_str]
     mode = os.environ.get("SCRAPE_MODE", "scheduled_auto")
 
     try:
@@ -551,11 +591,15 @@ async def _main():
 
     is_st = (mode == "status_only")
     if is_st:
-        s_dates = [t_str]
+        active_dates = [y_str, t_str] if is_overnight_shift else [t_str]
+        _0x22(active_dates + [tm_str], n_vn)
+        s_dates = active_dates
     elif mode == "today_only":
-        s_dates = [t_str, tm_str, da_str] if not _0x17(da_str) else [t_str]
+        active_dates = [y_str, t_str] if is_overnight_shift else [t_str]
+        _0x22(active_dates + [tm_str], n_vn)
+        s_dates = active_dates + [tm_str, da_str] if not _0x17(da_str) else active_dates
     else:
-        s_dates = [t_str, tm_str, da_str]
+        s_dates = ([y_str] if is_overnight_shift else []) + [t_str, tm_str, da_str]
         if mode == "scheduled_auto":
             _0x22(t_dates, n_vn)
             _0x21(n_vn)
@@ -570,7 +614,7 @@ async def _main():
     async with async_playwright() as p:
         br = await p.chromium.launch(headless=True)
         for cd in s_dates:
-            cls = _0x18(cd) if cd == t_str else {}
+            cls = _0x18(cd) if cd <= t_str else {}
             res = await asyncio.gather(*[_0x24(br, cd, sc, t_str, n_vn, tz, is_st, cls) for sc in secs])
             rmap = {k: fl for k, fl in res if fl}
             if rmap:
