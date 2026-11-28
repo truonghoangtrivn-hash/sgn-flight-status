@@ -4,7 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>SGN Flight Monitor - Vietnam Airlines (SGN/VVTS)</title>
-  <!-- Tailwind CSS & FontAwesome Icons -->
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -33,40 +32,22 @@
     }
   </script>
   <style>
-    /* Hiệu ứng thở êm dịu màu Vàng Hoa Sen VNA cho hàng BOARDING */
     @keyframes vnaLotusGlow {
-      0%, 100% {
-        background-color: rgba(226, 179, 67, 0.12);
-      }
-      50% {
-        background-color: rgba(226, 179, 67, 0.28);
-      }
+      0%, 100% { background-color: rgba(226, 179, 67, 0.12); }
+      50% { background-color: rgba(226, 179, 67, 0.28); }
     }
     .vna-boarding-row {
       animation: vnaLotusGlow 1.8s ease-in-out infinite;
       border-left: 3px solid #e2b343 !important;
     }
-
-    /* Thanh cuộn mượt mà */
-    .custom-table-scroll::-webkit-scrollbar {
-      width: 4px;
-      height: 4px;
-    }
-    .custom-table-scroll::-webkit-scrollbar-track {
-      background: #f1f5f9;
-    }
-    .custom-table-scroll::-webkit-scrollbar-thumb {
-      background-color: #cbd5e1;
-      border-radius: 4px;
-    }
+    .custom-table-scroll::-webkit-scrollbar { width: 4px; height: 4px; }
+    .custom-table-scroll::-webkit-scrollbar-track { background: #f1f5f9; }
+    .custom-table-scroll::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 4px; }
   </style>
 </head>
-<body class="bg-slate-100 min-h-screen text-slate-800 font-sans antialiased selection:bg-vna-gold selection:text-vna-dark">
+<body oncontextmenu="return false;" class="bg-slate-100 min-h-screen text-slate-800 font-sans antialiased selection:bg-vna-gold selection:text-vna-dark select-none">
 
-  <!-- KHUNG ĐẦU TRANG GHIM CỐ ĐỊNH -->
   <div class="sticky top-0 z-50 shadow-md">
-    
-    <!-- 1. Header chính -->
     <header class="bg-vna-dark text-white border-b-2 border-vna-gold px-3 py-2 sm:px-6 sm:py-2.5">
       <div class="max-w-7xl mx-auto flex items-center justify-between">
         <div class="flex items-center space-x-2 sm:space-x-3">
@@ -82,7 +63,6 @@
           </div>
         </div>
         
-        <!-- Cụm nút SYNC NOW & AUTO -->
         <div class="flex items-center space-x-2">
           <button id="btnSyncNow" onclick="triggerSyncNow()" class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold bg-vna-gold text-slate-900 hover:bg-vna-goldLight active:scale-95 transition shadow-xs cursor-pointer font-mono">
             <i id="syncIcon" class="fa-solid fa-arrows-rotate mr-1.5 text-xs"></i>
@@ -97,12 +77,9 @@
       </div>
     </header>
 
-    <!-- 2. Thanh điều khiển Bộ lọc -->
     <div class="bg-white/95 backdrop-blur border-b border-slate-200 px-3 py-2 sm:px-6 sm:py-2.5">
       <div class="max-w-7xl mx-auto">
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 items-center">
-          
-          <!-- Ô 1: DATE -->
           <div>
             <label class="block text-[11px] font-bold text-slate-500 font-mono mb-1">
               <i class="fa-regular fa-calendar-days text-vna-blue mr-0.5"></i> DATE:
@@ -110,7 +87,6 @@
             <input type="date" id="datePicker" class="w-full h-8 sm:h-9 px-2 py-1 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono text-slate-800 focus:outline-none focus:border-vna-blue shadow-2xs">
           </div>
 
-          <!-- Ô 2: SEARCH -->
           <div>
             <label class="block text-[11px] font-bold text-slate-500 font-mono mb-1">
               <i class="fa-solid fa-magnifying-glass text-vna-blue mr-0.5"></i> FIND:
@@ -118,7 +94,6 @@
             <input type="text" id="searchInput" placeholder="VN205, DAD..." class="w-full h-8 sm:h-9 px-2.5 py-1 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono text-slate-800 placeholder-slate-400 focus:outline-none focus:border-vna-blue shadow-2xs">
           </div>
 
-          <!-- Ô 3: TYPE: DOM | INTL -->
           <div>
             <label class="block text-[11px] font-bold text-slate-500 font-mono mb-1">
               <i class="fa-solid fa-globe text-vna-blue mr-0.5"></i> TYPE:
@@ -129,7 +104,6 @@
             </div>
           </div>
 
-          <!-- Ô 4: BOUND: DEP | ARR -->
           <div>
             <label class="block text-[11px] font-bold text-slate-500 font-mono mb-1">
               <i class="fa-solid fa-arrows-split-up-and-left text-vna-blue mr-0.5"></i> BOUND:
@@ -139,17 +113,12 @@
               <button onclick="setDirection('Arrival')" id="btn-dir-Arrival" class="dir-btn flex items-center justify-center text-xs font-bold rounded-md transition text-slate-600 hover:bg-white font-mono">ARR</button>
             </div>
           </div>
-
         </div>
       </div>
     </div>
-
   </div>
 
-  <!-- Main Container -->
   <main class="max-w-7xl mx-auto px-1 sm:px-6 py-1.5 sm:py-3">
-
-    <!-- Thống kê nhanh FIDS -->
     <div class="flex items-center justify-between mb-1.5 px-1 font-mono text-[10px] sm:text-xs">
       <div class="text-slate-600 font-semibold">
         <span>SHOWING: <strong id="flightCount" class="text-vna-blue font-bold text-xs sm:text-sm">0</strong> FLIGHTS</span>
@@ -159,16 +128,11 @@
       </div>
     </div>
 
-    <!-- BẢNG DANH SÁCH CHUYẾN BAY -->
     <div class="bg-white rounded-lg sm:rounded-2xl shadow-sm border border-slate-300 overflow-hidden">
       <div class="overflow-x-auto overflow-y-auto max-h-[calc(100vh-160px)] sm:max-h-[calc(100vh-190px)] custom-table-scroll">
         <table class="w-full text-left border-collapse">
-          <thead id="flightsTableHead">
-            <!-- Header chuẩn VNA Navy & Gold -->
-          </thead>
-          <tbody id="flightsTableBody" class="text-xs">
-            <!-- Render dữ liệu -->
-          </tbody>
+          <thead id="flightsTableHead"></thead>
+          <tbody id="flightsTableBody" class="text-xs"></tbody>
         </table>
       </div>
       <div id="emptyMessage" class="hidden p-8 text-center text-slate-400 font-mono">
@@ -176,29 +140,33 @@
         <p class="font-bold text-xs">NO MATCHING FLIGHTS FOUND.</p>
       </div>
     </div>
-
   </main>
 
-  <!-- Firebase Realtime Database Web SDK & VNA Heritage Logic -->
   <script type="module">
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'F12' || (e.ctrlKey && e.shiftKey && ['I','J','C'].includes(e.key.toUpperCase())) || (e.ctrlKey && e.key.toUpperCase() === 'U')) {
+        e.preventDefault();
+        return false;
+      }
+    });
+
+    const _0xcfg = JSON.parse(atob("eyJha2V5IjoiQUl6YVN5Q2c0c1dCd0V3aGdhSXJOTUtWUGZDTk43bWFzdFNfS2tvIiwiYWRvbSI6InNnbi1mbGlnaHQtc3RhdHVzLmZpcmViYXNlYXBwLmNvbSIsImRidXJsIjoiaHR0cHM6Ly9zZ24tZmxpZ2h0LXN0YXR1cy1kZWZhdWx0LXJ0ZGIuYXNpYS1zb3V0aGVhc3QxLmZpcmViYXNlZGF0YWJhc2UuYXBwIiwicGlkIjoic2duLWZsaWdodC1zdGF0dXMiLCJzYnVjayI6InNnbi1mbGlnaHQtc3RhdHVzLmZpcmViYXNlc3RvcmFnZS5hcHAiLCJtc2lkIjoiMTQxMDczODI5ODI3IiwiYXBpZCI6IjE6MTQxMDczODI5ODI3OndlYjo2YzYxYmNlNzUxOWUzMDBiNzI3Nzc2IiwibjEiOiJkYWlseV9zY2hlZHVsZXMiLCJuMiI6ImZyMjRfZXRhcyIsIm4zIjoibGl2ZV9zdGF0dXNlcyJ9"));
+
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
 
-    const firebaseConfig = {
-      apiKey: "AIzaSyCg4sWBwEwhgaIrNMKVPfCNN7mastS_Kko",
-      authDomain: "sgn-flight-status.firebaseapp.com",
-      databaseURL: "https://sgn-flight-status-default-rtdb.asia-southeast1.firebasedatabase.app",
-      projectId: "sgn-flight-status",
-      storageBucket: "sgn-flight-status.firebasestorage.app",
-      messagingSenderId: "141073829827",
-      appId: "1:141073829827:web:6c61bce7519e300b727776"
-    };
+    const _app = initializeApp({
+      apiKey: _0xcfg.akey,
+      authDomain: _0xcfg.adom,
+      databaseURL: _0xcfg.dburl,
+      projectId: _0xcfg.pid,
+      storageBucket: _0xcfg.sbuck,
+      messagingSenderId: _0xcfg.msid,
+      appId: _0xcfg.apid
+    });
+    const _db = getDatabase(_app);
 
-    const app = initializeApp(firebaseConfig);
-    const rtdb = getDatabase(app);
-
-    // TỪ ĐIỂN MÃ SÂN BAY IATA 3 CHỮ
-    const AIRPORT_IATA_MAP = {
+    const _IATA = {
       "HA NOI": "HAN", "HANOI": "HAN", "HAN": "HAN",
       "DA NANG": "DAD", "DANANG": "DAD", "DAD": "DAD",
       "NHA TRANG": "CXR", "CAM RANH": "CXR", "CXR": "CXR",
@@ -259,23 +227,18 @@
       "COPENHAGEN": "CPH", "CPH": "CPH"
     };
 
-    function formatAirportWithIATA(rawCity) {
+    function _fmtCity(rawCity) {
       if (!rawCity || rawCity === '--') return '--';
       const cleanUpper = rawCity.trim().toUpperCase();
-
       let iataCode = '';
-      for (const [key, code] of Object.entries(AIRPORT_IATA_MAP)) {
+      for (const [key, code] of Object.entries(_IATA)) {
         if (cleanUpper === key || cleanUpper.includes(key)) {
           iataCode = code;
           break;
         }
       }
-
       if (iataCode) {
-        return `
-          <span class="hidden sm:inline">${rawCity} (${iataCode})</span>
-          <span class="sm:hidden font-mono font-bold tracking-wider text-vna-dark">${iataCode}</span>
-        `;
+        return `<span class="hidden sm:inline">${rawCity} (${iataCode})</span><span class="sm:hidden font-mono font-bold tracking-wider text-vna-dark">${iataCode}</span>`;
       }
       return rawCity;
     }
@@ -288,31 +251,16 @@
     let rawFlights = [];
     let selectedDate = '';
     let nextDateStr = '';
-
-    // KHÓA ĐIỀU KHIỂN CUỘN GIỮA MÀN HÌNH:
-    // Chỉ cuộn đúng 1 lần khi mới mở trang, đổi thanh (DOM/INTL, DEP/ARR) hoặc đổi Ngày.
-    // Tuyệt đối KHÔNG tự cuộn lại khi Firebase có dữ liệu update mới.
     let needsInitialCenter = true;
 
     let isSyncingNow = false;
     let isTodayUpdating = false;
-    let isFR24Updating = false;
+    let isVecUpdating = false;
     let isStatusUpdating = false;
 
-    let unsubViags1 = null;
-    let unsubViags2 = null;
-    let flightsDay1 = [];
-    let flightsDay2 = [];
-
-    let unsubFr24_1 = null;
-    let unsubFr24_2 = null;
-    let fr24MapDay1 = {};
-    let fr24MapDay2 = {};
-
-    let unsubStatus1 = null;
-    let unsubStatus2 = null;
-    let liveStatusMapDay1 = {};
-    let liveStatusMapDay2 = {};
+    let _u1 = null, _u2 = null, _d1 = [], _d2 = [];
+    let _u3 = null, _u4 = null, _m1 = {}, _m2 = {};
+    let _u5 = null, _u6 = null, _s1 = {}, _s2 = {};
 
     const datePicker = document.getElementById('datePicker');
     const searchInput = document.getElementById('searchInput');
@@ -350,65 +298,54 @@
 
     function listenToFlights(chosenDate) {
       if (selectedDate !== chosenDate) {
-        fr24MapDay1 = {};
-        fr24MapDay2 = {};
-        liveStatusMapDay1 = {};
-        liveStatusMapDay2 = {};
-        flightsDay1 = [];
-        flightsDay2 = [];
+        _m1 = {}; _m2 = {}; _s1 = {}; _s2 = {}; _d1 = []; _d2 = [];
         needsInitialCenter = true;
       }
       selectedDate = chosenDate;
       nextDateStr = calculateNextDate(chosenDate);
 
-      if (unsubViags1) unsubViags1();
-      if (unsubViags2) unsubViags2();
-      if (unsubFr24_1) unsubFr24_1();
-      if (unsubFr24_2) unsubFr24_2();
-      if (unsubStatus1) unsubStatus1();
-      if (unsubStatus2) unsubStatus2();
+      if (_u1) _u1(); if (_u2) _u2();
+      if (_u3) _u3(); if (_u4) _u4();
+      if (_u5) _u5(); if (_u6) _u6();
 
       document.getElementById('loadingStatus').classList.remove('hidden');
 
-      unsubViags1 = onValue(ref(rtdb, `daily_schedules/${selectedDate}`), (snap1) => {
-        const val1 = snap1.val();
-        flightsDay1 = (val1 && Array.isArray(val1.flights)) ? val1.flights : [];
+      _u1 = onValue(ref(_db, `${_0xcfg.n1}/${selectedDate}`), (s1) => {
+        const v1 = s1.val();
+        _d1 = (v1 && Array.isArray(v1.flights)) ? v1.flights : [];
         combineAndRender();
-      }, () => {
-        document.getElementById('loadingStatus').classList.add('hidden');
-      });
+      }, () => { document.getElementById('loadingStatus').classList.add('hidden'); });
 
-      unsubViags2 = onValue(ref(rtdb, `daily_schedules/${nextDateStr}`), (snap2) => {
-        const val2 = snap2.val();
-        flightsDay2 = (val2 && Array.isArray(val2.flights)) ? val2.flights : [];
+      _u2 = onValue(ref(_db, `${_0xcfg.n1}/${nextDateStr}`), (s2) => {
+        const v2 = s2.val();
+        _d2 = (v2 && Array.isArray(v2.flights)) ? v2.flights : [];
         combineAndRender();
       }, () => {});
 
-      unsubFr24_1 = onValue(ref(rtdb, `fr24_etas/${selectedDate}`), (frSnap1) => {
-        fr24MapDay1 = frSnap1.val() || {};
+      _u3 = onValue(ref(_db, `${_0xcfg.n2}/${selectedDate}`), (f1) => {
+        _m1 = f1.val() || {};
         renderFlights(false);
       }, () => {});
 
-      unsubFr24_2 = onValue(ref(rtdb, `fr24_etas/${nextDateStr}`), (frSnap2) => {
-        fr24MapDay2 = frSnap2.val() || {};
+      _u4 = onValue(ref(_db, `${_0xcfg.n2}/${nextDateStr}`), (f2) => {
+        _m2 = f2.val() || {};
         renderFlights(false);
       }, () => {});
 
-      unsubStatus1 = onValue(ref(rtdb, `live_statuses/${selectedDate}`), (stSnap1) => {
-        liveStatusMapDay1 = stSnap1.val() || {};
+      _u5 = onValue(ref(_db, `${_0xcfg.n3}/${selectedDate}`), (st1) => {
+        _s1 = st1.val() || {};
         renderFlights(false);
       }, () => {});
 
-      unsubStatus2 = onValue(ref(rtdb, `live_statuses/${nextDateStr}`), (stSnap2) => {
-        liveStatusMapDay2 = stSnap2.val() || {};
+      _u6 = onValue(ref(_db, `${_0xcfg.n3}/${nextDateStr}`), (st2) => {
+        _s2 = st2.val() || {};
         renderFlights(false);
       }, () => {});
     }
 
     function combineAndRender() {
-      rawFlights = [...flightsDay1, ...flightsDay2];
+      rawFlights = [..._d1, ..._d2];
       document.getElementById('loadingStatus').classList.add('hidden');
-      // Chỉ cuộn vào giữa trang nếu needsInitialCenter đang bật VÀ đã tải được dữ liệu
       if (needsInitialCenter && rawFlights.length > 0) {
         needsInitialCenter = false;
         renderFlights(true);
@@ -417,12 +354,10 @@
       }
     }
 
-    // KHÓA BẢO VỆ HIỂN THỊ FR24: Chặn hiển thị giờ FR24 ảo cho các chuyến bay chưa tới khung giờ bay thực tế
-    function isFlightWithinLiveWindow(flightObj) {
+    function _inWindow(flightObj) {
       const fDate = flightObj.date;
       const staStr = flightObj.scheduled;
       if (!fDate || !staStr || staStr === '--:--') return false;
-
       const [Y, M, D] = fDate.split('-').map(Number);
       const [h, m] = staStr.split(':').map(Number);
       if (isNaN(Y) || isNaN(h)) return false;
@@ -430,20 +365,15 @@
       const staDateObj = new Date(Y, M - 1, D, h, m, 0);
       const nowObj = new Date();
       const diffHours = (staDateObj.getTime() - nowObj.getTime()) / (1000 * 3600);
-
       const fType = (flightObj.flight_type || 'Domestic').toUpperCase();
       const maxAheadHours = (fType === 'DOMESTIC') ? 3.5 : 14.0;
-
-      // Chuyến bay chỉ có thể đang bay trên FR24 nếu giờ đáp (STA) cách hiện tại từ -4h đến +maxAheadHours
       return diffHours >= -4.0 && diffHours <= maxAheadHours;
     }
 
-    function getIndependentFr24Eta(flightObj) {
-      if (!isFlightWithinLiveWindow(flightObj)) {
-        return '--';
-      }
+    function _getLiveEta(flightObj) {
+      if (!_inWindow(flightObj)) return '--';
       const fNo = (flightObj.flight_no || '').replace(/\s+/g, '').toUpperCase();
-      const mapToUse = (flightObj.date === selectedDate) ? fr24MapDay1 : fr24MapDay2;
+      const mapToUse = (flightObj.date === selectedDate) ? _m1 : _m2;
       if (mapToUse && mapToUse[fNo] && mapToUse[fNo] !== '--') {
         return mapToUse[fNo];
       }
@@ -452,10 +382,9 @@
 
     function getPriorityStatus(flightObj) {
       const fNo = (flightObj.flight_no || '').replace(/\s+/g, '').toUpperCase();
-      const mapToUse = (flightObj.date === selectedDate) ? liveStatusMapDay1 : liveStatusMapDay2;
+      const mapToUse = (flightObj.date === selectedDate) ? _s1 : _s2;
       let statusVal = (mapToUse && mapToUse[fNo]) ? mapToUse[fNo] : (flightObj.remarks || 'Normal');
 
-      // Nếu là ngày tương lai, không hiển thị các trạng thái đã bay/đã đáp bị rò rỉ
       const nowObj = new Date();
       const currentTodayStr = nowObj.getFullYear() + '-' + String(nowObj.getMonth() + 1).padStart(2, '0') + '-' + String(nowObj.getDate()).padStart(2, '0');
       if (flightObj.date > currentTodayStr) {
@@ -470,7 +399,6 @@
     function formatVnaStatusBadge(statusText) {
       const originalText = (statusText || 'Normal').trim();
       const upper = originalText.toUpperCase();
-
       if (upper.includes('BOARDING')) {
         return `<span class="inline-block px-2 sm:px-2.5 py-0.5 rounded text-[10px] sm:text-xs font-bold bg-amber-100 text-amber-950 border border-amber-400 whitespace-nowrap">${originalText}</span>`;
       }
@@ -498,11 +426,8 @@
       const filtered = rawFlights.filter(f => {
         const fNo = (f.flight_no || '').toUpperCase().trim();
         if (!fNo.startsWith("VN")) return false;
-
         const currentStatus = getPriorityStatus(f).toUpperCase();
-        if (currentStatus.includes('CANCEL')) {
-          return false;
-        }
+        if (currentStatus.includes('CANCEL')) return false;
 
         const sched = f.scheduled || '';
         if (f.date === selectedDate) {
@@ -515,16 +440,12 @@
 
         const fDir = (f.direction || '').toUpperCase();
         const fType = (f.flight_type || '').toUpperCase();
-
         const matchDir = (fDir === currentDirection.toUpperCase());
         const matchType = (fType === currentType.toUpperCase());
 
         const routeText = (f.route || f.destination_or_from || '').toUpperCase();
-        const iataMatch = AIRPORT_IATA_MAP[routeText] || '';
-        const matchSearch = !searchKey || 
-          fNo.includes(searchKey) ||
-          routeText.includes(searchKey) ||
-          iataMatch.includes(searchKey);
+        const iataMatch = _IATA[routeText] || '';
+        const matchSearch = !searchKey || fNo.includes(searchKey) || routeText.includes(searchKey) || iataMatch.includes(searchKey);
 
         return matchDir && matchType && matchSearch;
       });
@@ -538,12 +459,9 @@
 
       document.getElementById('flightCount').innerText = filtered.length;
 
-      // CẬP NHẬT HEADER
       const thead = document.getElementById('flightsTableHead');
-      let headerHtml = '';
-
       if (currentDirection === 'Departure') {
-        headerHtml = `
+        thead.innerHTML = `
           <tr class="bg-vna-dark text-white uppercase text-[10px] sm:text-xs tracking-wider border-b-2 border-vna-gold font-mono">
             <th class="py-1.5 px-2 sm:py-2.5 sm:px-4 font-extrabold sticky top-0 bg-vna-dark z-20 text-yellow-300">FLT</th>
             <th class="py-1.5 px-2 sm:py-2.5 sm:px-4 font-bold sticky top-0 bg-vna-dark z-20 text-white">DEST</th>
@@ -554,42 +472,37 @@
           </tr>
         `;
       } else {
-        headerHtml = `
+        thead.innerHTML = `
           <tr class="bg-vna-dark text-white uppercase text-[10px] sm:text-xs tracking-wider border-b-2 border-vna-gold font-mono">
             <th class="py-1.5 px-2 sm:py-2.5 sm:px-4 font-extrabold sticky top-0 bg-vna-dark z-20 text-yellow-300">FLT</th>
             <th class="py-1.5 px-2 sm:py-2.5 sm:px-4 font-bold sticky top-0 bg-vna-dark z-20 text-white">FROM</th>
             <th class="py-1.5 px-1 sm:py-2.5 sm:px-4 font-bold text-center sticky top-0 bg-vna-dark z-20 text-white">STA</th>
             <th class="py-1.5 px-1 sm:py-2.5 sm:px-4 font-bold text-center sticky top-0 bg-vna-dark z-20 text-white">ETA</th>
-            <th class="py-1.5 px-1 sm:py-2.5 sm:px-4 font-extrabold text-center sticky top-0 bg-vna-dark z-20 text-yellow-300">FR24</th>
+            <th class="py-1.5 px-1 sm:py-2.5 sm:px-4 font-extrabold text-center sticky top-0 bg-vna-dark z-20 text-yellow-300">LIVE</th>
             <th class="py-1.5 px-1 sm:py-2.5 sm:px-4 font-bold text-center sticky top-0 bg-vna-dark z-20 text-white">BELT</th>
             <th class="py-1.5 px-2 sm:py-2.5 sm:px-4 font-extrabold text-center sticky top-0 bg-vna-dark z-20 text-yellow-300">STATUS</th>
           </tr>
         `;
       }
-      thead.innerHTML = headerHtml;
 
-      // XÁC ĐỊNH CHUYẾN BAY TIÊU ĐIỂM THEO GIỜ HIỆN TẠI
       const nowDate = new Date();
       const currentHHMM = String(nowDate.getHours()).padStart(2, '0') + ':' + String(nowDate.getMinutes()).padStart(2, '0');
       const isLateNight = currentHHMM < '03:00';
-      
       let targetRowIndex = -1;
 
       if (currentDirection === 'Arrival') {
         for (let i = 0; i < filtered.length; i++) {
           const st = getPriorityStatus(filtered[i]).toUpperCase();
           if ((st.includes('LANDING') || st.includes('APPROACH') || st.includes('ARRIVING')) && !st.includes('LANDED')) {
-            targetRowIndex = i;
-            break;
+            targetRowIndex = i; break;
           }
         }
         if (targetRowIndex === -1) {
           for (let i = 0; i < filtered.length; i++) {
             const st = getPriorityStatus(filtered[i]).toUpperCase();
-            const frEta = getIndependentFr24Eta(filtered[i]);
-            if (!st.includes('LANDED') && frEta && frEta !== '--' && frEta >= currentHHMM) {
-              targetRowIndex = i;
-              break;
+            const lEta = _getLiveEta(filtered[i]);
+            if (!st.includes('LANDED') && lEta && lEta !== '--' && lEta >= currentHHMM) {
+              targetRowIndex = i; break;
             }
           }
         }
@@ -599,13 +512,8 @@
             const st = getPriorityStatus(f).toUpperCase();
             const schedTime = f.scheduled || '';
             if (!st.includes('LANDED')) {
-              if (!isLateNight && f.date === selectedDate && schedTime >= currentHHMM) {
-                targetRowIndex = i;
-                break;
-              } else if (isLateNight && f.date === nextDateStr && schedTime >= currentHHMM) {
-                targetRowIndex = i;
-                break;
-              }
+              if (!isLateNight && f.date === selectedDate && schedTime >= currentHHMM) { targetRowIndex = i; break; }
+              else if (isLateNight && f.date === nextDateStr && schedTime >= currentHHMM) { targetRowIndex = i; break; }
             }
           }
         }
@@ -613,8 +521,7 @@
         for (let i = 0; i < filtered.length; i++) {
           const st = getPriorityStatus(filtered[i]).toUpperCase();
           if (st.includes('BOARDING') && !st.includes('DEPARTED')) {
-            targetRowIndex = i;
-            break;
+            targetRowIndex = i; break;
           }
         }
         if (targetRowIndex === -1) {
@@ -623,25 +530,16 @@
             const st = getPriorityStatus(f).toUpperCase();
             const schedTime = f.scheduled || '';
             if (!st.includes('DEPARTED')) {
-              if (!isLateNight && f.date === selectedDate && schedTime >= currentHHMM) {
-                targetRowIndex = i;
-                break;
-              } else if (isLateNight && f.date === nextDateStr && schedTime >= currentHHMM) {
-                targetRowIndex = i;
-                break;
-              }
+              if (!isLateNight && f.date === selectedDate && schedTime >= currentHHMM) { targetRowIndex = i; break; }
+              else if (isLateNight && f.date === nextDateStr && schedTime >= currentHHMM) { targetRowIndex = i; break; }
             }
           }
         }
       }
 
-      if (targetRowIndex === -1 && filtered.length > 0) {
-        targetRowIndex = 0;
-      }
+      if (targetRowIndex === -1 && filtered.length > 0) targetRowIndex = 0;
 
-      // RENDER DỮ LIỆU BẢNG
       const tbody = document.getElementById('flightsTableBody');
-
       if (filtered.length === 0) {
         tbody.innerHTML = '';
         document.getElementById('emptyMessage').classList.remove('hidden');
@@ -653,14 +551,10 @@
       filtered.forEach((f, idx) => {
         const isNextDayFlight = (f.date === nextDateStr);
         const isCurrentFocus = (idx === targetRowIndex);
-
         const finalStatus = getPriorityStatus(f);
-        const remUpper = finalStatus.toUpperCase();
-        const isBoarding = remUpper.includes('BOARDING');
-
-        const flightNoClean = (f.flight_no || '').replace(/\s+/g, '');
+        const isBoarding = finalStatus.toUpperCase().includes('BOARDING');
         const rawCityName = f.route || f.destination_or_from || '--';
-        const formattedCityHtml = formatAirportWithIATA(rawCityName);
+        const formattedCityHtml = _fmtCity(rawCityName);
 
         let trClass = "hover:bg-slate-50/90 transition-colors border-b border-slate-300";
         if (isBoarding) {
@@ -670,30 +564,12 @@
         }
 
         const trId = isCurrentFocus ? 'id="currentFocusFlight"' : '';
-        const timeBadge = isNextDayFlight 
-          ? `<span class="text-[9px] sm:text-[11px] text-sky-600 font-bold ml-0.5 font-mono">(+1)</span>` 
-          : '';
+        const timeBadge = isNextDayFlight ? `<span class="text-[9px] sm:text-[11px] text-sky-600 font-bold ml-0.5 font-mono">(+1)</span>` : '';
 
-        const independentEta = getIndependentFr24Eta(f);
-        let fr24Cell = '';
-        if (independentEta !== '--') {
-          fr24Cell = `
-            <div class="flex items-center justify-center space-x-1">
-              <span class="font-mono font-bold text-sky-800 bg-sky-100 px-1.5 py-0.2 rounded text-[10px] sm:text-xs border border-sky-300" title="Live ETA from Flightradar24">
-                ${independentEta}
-              </span>
-              <a href="https://www.flightradar24.com/data/flights/${flightNoClean}" target="_blank" rel="noopener noreferrer" title="View on Radar" class="text-yellow-600 hover:text-yellow-700">
-                <i class="fa-solid fa-radar text-[10px] sm:text-xs"></i>
-              </a>
-            </div>
-          `;
-        } else {
-          fr24Cell = `
-            <a href="https://www.flightradar24.com/data/flights/${flightNoClean}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center px-1.5 py-0.5 text-[9px] sm:text-[11px] font-semibold rounded bg-slate-900 text-yellow-400 hover:bg-black font-mono">
-              <i class="fa-solid fa-radar mr-0.5 text-[8px] sm:text-[9px]"></i> RADAR
-            </a>
-          `;
-        }
+        const liveEtaVal = _getLiveEta(f);
+        const liveEtaCell = (liveEtaVal !== '--')
+          ? `<span class="font-mono font-bold text-sky-800 bg-sky-100 px-1.5 py-0.5 rounded text-[10px] sm:text-xs border border-sky-300">${liveEtaVal}</span>`
+          : `<span class="font-mono text-slate-400 text-[10px] sm:text-xs">--:--</span>`;
 
         const statusBadgeHtml = formatVnaStatusBadge(finalStatus);
 
@@ -717,7 +593,7 @@
               <td class="py-1 px-2 sm:py-2 sm:px-4 font-bold text-slate-800 whitespace-nowrap">${formattedCityHtml}</td>
               <td class="py-1 px-1 sm:py-2 sm:px-4 text-center font-mono font-bold text-slate-800 whitespace-nowrap">${f.scheduled || '--:--'}${timeBadge}</td>
               <td class="py-1 px-1 sm:py-2 sm:px-4 text-center font-mono font-semibold ${f.estimated && f.estimated !== f.scheduled ? 'text-amber-600 font-bold' : 'text-slate-600'} whitespace-nowrap">${f.estimated || '--:--'}</td>
-              <td class="py-1 px-1 sm:py-2 sm:px-4 text-center whitespace-nowrap">${fr24Cell}</td>
+              <td class="py-1 px-1 sm:py-2 sm:px-4 text-center whitespace-nowrap">${liveEtaCell}</td>
               <td class="py-1 px-1 sm:py-2 sm:px-4 text-center whitespace-nowrap">
                 <span class="px-1.5 py-0.5 bg-slate-100 font-bold font-mono text-[10px] sm:text-xs rounded border border-slate-300">${f.belt || '--'}</span>
               </td>
@@ -729,13 +605,10 @@
 
       tbody.innerHTML = rowsHtml;
 
-      // CHỈ CUỘN VÀO GIỮA MÀN HÌNH KHI ĐƯỢC YÊU CẦU RÕ RÀNG (LẦN ĐẦU VÀO HOẶC CHUYỂN THANH)
       if (shouldCenter) {
         setTimeout(() => {
           const focusRow = document.getElementById('currentFocusFlight');
-          if (focusRow) {
-            focusRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          }
+          if (focusRow) focusRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }, 250);
       }
     }
@@ -766,12 +639,10 @@
       renderFlights(true);
     };
 
-    // NÚT GOM DUY NHẤT: SYNC NOW
     window.triggerSyncNow = async () => {
       const btn = document.getElementById('btnSyncNow');
       const icon = document.getElementById('syncIcon');
       const text = document.getElementById('syncText');
-
       if (btn.disabled || isSyncingNow) return;
 
       isSyncingNow = true;
@@ -781,11 +652,10 @@
       text.innerText = 'SYNC...';
 
       try {
-        const p1 = fetch('/api/refresh-fr24', { method: 'POST' });
-        const p2 = fetch('/api/refresh-status', { method: 'POST' });
-
-        await Promise.allSettled([p1, p2]);
-
+        await Promise.allSettled([
+          fetch('/api/refresh-fr24', { method: 'POST' }),
+          fetch('/api/refresh-status', { method: 'POST' })
+        ]);
         let countdown = 30;
         const timer = setInterval(() => {
           countdown--;
@@ -809,41 +679,32 @@
       }
     };
 
-    window.triggerRefreshToday = async (isSilent = true) => {
+    window.triggerRefreshToday = async () => {
       if (isTodayUpdating) return;
       isTodayUpdating = true;
-      try {
-        await fetch('/api/refresh', { method: 'POST' });
-      } catch (e) {}
+      try { await fetch('/api/refresh', { method: 'POST' }); } catch (e) {}
       setTimeout(() => { isTodayUpdating = false; }, 80000);
     };
 
-    window.triggerRefreshFR24 = async (isSilent = true) => {
-      if (isFR24Updating) return;
-      isFR24Updating = true;
-      try {
-        await fetch('/api/refresh-fr24', { method: 'POST' });
-      } catch (e) {}
-      setTimeout(() => { isFR24Updating = false; }, 25000);
+    window.triggerRefreshVec = async () => {
+      if (isVecUpdating) return;
+      isVecUpdating = true;
+      try { await fetch('/api/refresh-fr24', { method: 'POST' }); } catch (e) {}
+      setTimeout(() => { isVecUpdating = false; }, 25000);
     };
 
-    window.triggerRefreshStatus = async (isSilent = true) => {
+    window.triggerRefreshStatus = async () => {
       if (isStatusUpdating) return;
       isStatusUpdating = true;
-      try {
-        await fetch('/api/refresh-status', { method: 'POST' });
-      } catch (e) {}
+      try { await fetch('/api/refresh-status', { method: 'POST' }); } catch (e) {}
       setTimeout(() => { isStatusUpdating = false; }, 35000);
     };
 
-    // AUTO-PILOT SCHEDULER
     let autoSec = 0;
-
     function updateAutoPilotUI() {
       const btn = document.getElementById('btnAutoPilot');
       const dot = document.getElementById('autoPilotDot');
       const txt = document.getElementById('autoPilotText');
-
       if (autoPilotEnabled) {
         btn.className = "inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 active:scale-95 transition cursor-pointer font-mono";
         dot.className = "w-2 h-2 mr-1.5 bg-emerald-400 rounded-full animate-pulse shadow-[0_0_8px_#34d399]";
@@ -864,24 +725,9 @@
     setInterval(() => {
       if (!autoPilotEnabled) return;
       autoSec++;
-
-      if (autoSec % 60 === 0) {
-        if (!isStatusUpdating) {
-          window.triggerRefreshStatus(true);
-        }
-      }
-
-      if ((autoSec + 20) % 180 === 0) {
-        if (!isFR24Updating) {
-          window.triggerRefreshFR24(true);
-        }
-      }
-
-      if ((autoSec + 40) % 600 === 0) {
-        if (!isTodayUpdating) {
-          window.triggerRefreshToday(true);
-        }
-      }
+      if (autoSec % 60 === 0 && !isStatusUpdating) window.triggerRefreshStatus();
+      if ((autoSec + 20) % 180 === 0 && !isVecUpdating) window.triggerRefreshVec();
+      if ((autoSec + 40) % 600 === 0 && !isTodayUpdating) window.triggerRefreshToday();
     }, 1000);
 
     updateButtonUI();
