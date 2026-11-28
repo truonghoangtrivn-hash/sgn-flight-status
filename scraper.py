@@ -298,7 +298,7 @@ def sanitize_future_remark(remarks, sec_direction):
             return "Check-in open" if sec_direction == "Departure" else "Normal"
     return curr_rem
 
-# LƯU DỮ LIỆU GỘP 1 LẦN CHO CẢ NGÀY (CHỐNG XUNG ĐỘT KHI CHẠY SONG SONG 4 TAB)
+# LƯU DỮ LIỆU GỘP 1 LẦN CHO CẢ NGÀY (CẬP NHẬT TRỌN VẸN STATUS, ETD/ETA, GATE, BELT)
 def save_merged_day_results(d, results_by_section, tz_vn, is_status_only=False):
     ref = db.reference(f"daily_schedules/{d}")
     existing_data = ref.get()
@@ -316,13 +316,12 @@ def save_merged_day_results(d, results_by_section, tz_vn, is_status_only=False):
     is_future_date = (d > today_str)
 
     if is_status_only:
-        # Tạo bảng tra cứu nhanh từ kết quả 4 tab song song
         fast_lookup = {}
         status_updates_for_live = {}
 
         for (sec_dir, sec_type), fl_list in results_by_section.items():
             for f in fl_list:
-                f_no = f.get("flight_no")
+                f_no = (f.get("flight_no") or "").replace(" ", "").upper()
                 if f_no:
                     fast_lookup[(sec_dir, sec_type, f_no)] = f
                     rem = f.get("remarks", "Normal")
@@ -330,11 +329,14 @@ def save_merged_day_results(d, results_by_section, tz_vn, is_status_only=False):
                         status_updates_for_live[f_no] = rem
 
         updated_count = 0
+        existing_keys = set()
+
         for item in existing_list:
             s_dir = item.get("direction")
             s_type = item.get("flight_type")
-            f_no = item.get("flight_no")
+            f_no = (item.get("flight_no") or "").replace(" ", "").upper()
             key = (s_dir, s_type, f_no)
+            existing_keys.add(key)
 
             if key in fast_lookup:
                 new_f = fast_lookup[key]
@@ -347,12 +349,20 @@ def save_merged_day_results(d, results_by_section, tz_vn, is_status_only=False):
                     item["belt"] = new_f["belt"]
 
                 old_rem = (item.get("remarks") or "").strip().upper()
-                if s_dir == "Departure" and "DEPARTED" in old_rem:
+                new_rem = (new_f.get("remarks") or "Normal").strip()
+
+                if s_dir == "Departure" and "DEPARTED" in old_rem and "DEPARTED" not in new_rem.upper():
                     continue
-                if s_dir == "Arrival" and "LANDED" in old_rem:
+                if s_dir == "Arrival" and "LANDED" in old_rem and "LANDED" not in new_rem.upper():
                     continue
 
-                item["remarks"] = new_f.get("remarks", item.get("remarks", "Normal"))
+                item["remarks"] = new_rem
+                updated_count += 1
+
+        # Bổ sung luôn nếu có chuyến bay mới phát sinh chưa có trong existing_list
+        for key, new_f in fast_lookup.items():
+            if key not in existing_keys:
+                existing_list.append(new_f)
                 updated_count += 1
 
         ref.set({
@@ -363,7 +373,7 @@ def save_merged_day_results(d, results_by_section, tz_vn, is_status_only=False):
         if status_updates_for_live and d == today_str:
             live_status_ref.update(status_updates_for_live)
 
-        print(f"   ⚡ [SIÊU TỐC 4 TAB - NGÀY {d}]: Đã cập nhật đồng bộ STATUS/GATE/BELT/ETD cho {updated_count} chuyến!")
+        print(f"   ⚡ [SIÊU TỐC 4 CONTEXT - NGÀY {d}]: Đã cập nhật STATUS/GATE/BELT/ETD cho {updated_count} chuyến!")
         return
 
     # CHẾ ĐỘ LÀM MỚI ĐẦY ĐỦ (today_only / both_days / scheduled_auto)
@@ -374,6 +384,8 @@ def save_merged_day_results(d, results_by_section, tz_vn, is_status_only=False):
     ]
 
     cleaned_new_flights = []
+    status_updates_for_live = {}
+
     for (sec_dir, sec_type), fl_list in results_by_section.items():
         for f in fl_list:
             f_no = (f.get("flight_no") or "").replace(" ", "").upper()
@@ -382,6 +394,7 @@ def save_merged_day_results(d, results_by_section, tz_vn, is_status_only=False):
             if is_future_date:
                 f["remarks"] = sanitize_future_remark(f.get("remarks"), sec_dir)
             else:
+                curr_rem = (f.get("remarks") or "Normal").strip()
                 prior_status = live_status_map.get(f_no)
                 if prior_status:
                     try:
@@ -393,6 +406,11 @@ def save_merged_day_results(d, results_by_section, tz_vn, is_status_only=False):
                                 f["remarks"] = prior_status
                     except Exception:
                         pass
+                # Đồng bộ trạng thái mới nhất từ VIAGS vào live_statuses của ngày hôm nay
+                final_rem = f.get("remarks", curr_rem)
+                if final_rem != "Normal" or f_no in live_status_map:
+                    status_updates_for_live[f_no] = final_rem
+
             cleaned_new_flights.append(f)
 
     final_list = preserved_list + cleaned_new_flights
@@ -401,6 +419,9 @@ def save_merged_day_results(d, results_by_section, tz_vn, is_status_only=False):
         "flights": final_list,
         "updated_at": now_vn.strftime("%Y-%m-%d %H:%M:%S")
     })
+    if not is_future_date and status_updates_for_live:
+        live_status_ref.update(status_updates_for_live)
+
     print(f"   💾 [LƯU ĐẦY ĐỦ NGÀY {d}]: Tổng cộng kho có {len(final_list)} chuyến.")
 
 def cleanup_old_data(now_vn):
@@ -522,35 +543,33 @@ async def async_select_and_wait(page, selector, value):
     try:
         async with page.expect_response(lambda r: "flight-schedules" in r.url and r.request.method == "POST", timeout=15000):
             await page.select_option(selector, value=value)
-        await asyncio.sleep(1.0)
+        await asyncio.sleep(1.5)
     except Exception:
-        await asyncio.sleep(1.2)
+        await asyncio.sleep(1.8)
 
-# HÀM QUÉT 1 TAB BẤT ĐỒNG BỘ (CHẠY SONG SONG CÙNG LÚC 4 TAB)
-async def scrape_single_section_async(context, current_date, sec, today_str, now_vn, tz_vn, is_status_only, current_live_statuses):
+# HÀM QUÉT 1 BẢNG TRONG 1 BROWSER CONTEXT RIÊNG BIỆT (CÁCH LY 100% COOKIE & SESSION ASP.NET CỦA VIAGS)
+async def scrape_single_section_async(browser, current_date, sec, today_str, now_vn, tz_vn, is_status_only, current_live_statuses):
     SEL_ORIGIN = "#ctl00_mainContent_ctl00_ddlOriginal"
     SEL_STATION = "#ctl00_mainContent_ctl00_ddlStation"
     SEL_TRIP = "#ctl00_mainContent_ctl00_ddlTrip"
     SEL_DATE = "#ctl00_mainContent_ctl00_datetimepicker1"
 
-    # Tính mốc giờ dừng thông minh cho chế độ status_only (Giờ hiện tại + 3.5 tiếng)
-    stop_hhmm = "23:59"
-    if is_status_only and current_date == today_str:
-        stop_dt = now_vn + timedelta(hours=3, minutes=30)
-        if stop_dt.strftime("%Y-%m-%d") == today_str:
-            stop_hhmm = stop_dt.strftime("%H:%M")
-
     max_load_clicks = 25
 
     for attempt in range(2):
+        # TẠO CONTEXT RIÊNG CHO TỪNG BẢNG ĐỂ KHÔNG BỊ XUNG ĐỘT SESSION TRÊN SERVER VIAGS
+        context = await browser.new_context(
+            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            viewport={"width": 1440, "height": 900}
+        )
         page = await context.new_page()
-        # Chặn tải ảnh, font, media để tăng tốc độ mở trang gấp 3 lần
+        # Chỉ chặn tải ảnh/media/font, giữ nguyên CSS và JS để nút Load More hoạt động chính xác 100%
         await page.route("**/*", lambda route: route.abort() if route.request.resource_type in ["image", "media", "font"] else route.continue_())
         try:
             url = "https://www.viags.vn/en-US/flight-schedules"
             await page.goto(url, wait_until="domcontentloaded", timeout=35000)
             await page.wait_for_selector(SEL_ORIGIN, state="attached", timeout=20000)
-            await asyncio.sleep(0.6)
+            await asyncio.sleep(0.8)
 
             await page.evaluate(f"""(targetDate) => {{
                 const dateInp = document.querySelector('{SEL_DATE}, [name$="datetimepicker1"]');
@@ -568,7 +587,7 @@ async def scrape_single_section_async(context, current_date, sec, today_str, now
             if sec["trip"] != "D":
                 await async_select_and_wait(page, SEL_TRIP, sec["trip"])
 
-            for _ in range(2):
+            for _ in range(3):
                 th_locs = await page.locator(".c-table1 table thead tr th, table thead tr th").all()
                 headers_check = [(await th.inner_text()).strip().lower() for th in th_locs]
                 if sec["d_type"] == "Arrival" and ("destination" in headers_check) and ("from" not in headers_check):
@@ -580,27 +599,19 @@ async def scrape_single_section_async(context, current_date, sec, today_str, now
 
             load_count = 0
             while True:
-                # Kiểm tra mốc dừng thông minh (Smart Time-Stop) khi chạy status_only
-                if is_status_only and stop_hhmm != "23:59":
-                    last_time_str = await page.evaluate("""() => {
-                        const rows = document.querySelectorAll('.c-table1 table tbody tr, table tbody tr');
-                        if (!rows || rows.length === 0) return '';
-                        const lastRow = rows[rows.length - 1];
-                        const firstTd = lastRow.querySelector('td');
-                        return firstTd ? firstTd.innerText.trim() : '';
-                    }""")
-                    if re.match(r"^\d{2}:\d{2}$", last_time_str) and last_time_str >= stop_hhmm and last_time_str >= "04:00":
-                        break
+                await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+                await asyncio.sleep(0.3)
 
                 btn = page.locator(".c-btn1:not(.hidden):visible, span.c-btn1:not(.hidden):visible")
                 if await btn.count() > 0 and await btn.first.is_visible():
                     load_count += 1
                     try:
                         prev_row_count = await page.locator(".c-table1 table tbody tr, table tbody tr").count()
-                        await btn.first.click(timeout=2000)
-                        # Chờ thông minh tối đa 1.2s ngay khi số dòng tăng lên là đi tiếp ngay
-                        for _ in range(6):
-                            await asyncio.sleep(0.2)
+                        await btn.first.scroll_into_view_if_needed()
+                        await btn.first.click(timeout=2500)
+                        # Chờ thông minh tối đa 3.0s: ngay khi số dòng trong bảng tăng lên thì đi tiếp ngay
+                        for _ in range(12):
+                            await asyncio.sleep(0.25)
                             curr_row_count = await page.locator(".c-table1 table tbody tr, table tbody tr").count()
                             if curr_row_count > prev_row_count:
                                 break
@@ -611,7 +622,7 @@ async def scrape_single_section_async(context, current_date, sec, today_str, now
                 else:
                     break
 
-            # Trích xuất toàn bộ bảng cực nhanh bằng 1 lệnh Javascript duy nhất
+            # Trích xuất toàn bộ bảng cực nhanh bằng 1 lệnh Javascript
             table_data = await page.evaluate("""() => {
                 const ths = Array.from(document.querySelectorAll('.c-table1 table thead tr th, table thead tr th'));
                 const headers = ths.map(th => th.innerText.trim().toLowerCase());
@@ -699,11 +710,11 @@ async def scrape_single_section_async(context, current_date, sec, today_str, now
                     section_flights.append(flight_item)
 
             print(f"✓ [NGÀY {current_date}] {sec['name']}: Đã quét {len(section_flights)} chuyến (Bấm Load more {load_count} lần).")
-            await page.close()
+            await context.close()
             return (sec["d_type"], sec["f_type"]), section_flights
         except Exception:
             try:
-                await page.close()
+                await context.close()
             except Exception:
                 pass
             await asyncio.sleep(1.0)
@@ -737,11 +748,11 @@ async def main_async():
         print("=== HOÀN TẤT QUÉT 3 TẦNG FLIGHTRADAR24 ===")
         return
 
-    # CHẾ ĐỘ 2: CẬP NHẬT SIÊU TỐC STATUS 60S (SONG SONG 4 TAB)
+    # CHẾ ĐỘ 2: CẬP NHẬT SIÊU TỐC STATUS 60S (SONG SONG 4 CONTEXT ĐỘC LẬP)
     is_status_only = (scrape_mode == "status_only")
     if is_status_only:
         print(f"=======================================================")
-        print(f" >>> [CHẾ ĐỘ STATUS SIÊU TỐC 4 TAB SONG SONG]: {today_str} <<<")
+        print(f" >>> [CHẾ ĐỘ STATUS SIÊU TỐC 4 CONTEXT ĐỘC LẬP]: {today_str} <<<")
         print(f"=======================================================")
         scrape_dates = [today_str]
     elif scrape_mode == "today_only":
@@ -766,22 +777,18 @@ async def main_async():
 
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
-        context = await browser.new_context(
-            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-            viewport={"width": 1440, "height": 900}
-        )
 
         for current_date in scrape_dates:
             start_t = time.time()
             print(f"\n#######################################################")
-            print(f" ####### QUÉT SONG SONG 4 TAB VIAGS NGÀY: {current_date} #######")
+            print(f" ####### QUÉT SONG SONG 4 CONTEXT VIAGS NGÀY: {current_date} #######")
             print(f"#######################################################")
 
             current_live_statuses = load_live_statuses(current_date) if current_date == today_str else {}
 
-            # MỞ ĐỒNG THỜI CẢ 4 TAB CÙNG LÚC
+            # MỞ ĐỒNG THỜI CẢ 4 CONTEXT RIÊNG BIỆT CÙNG LÚC (KHÔNG XUNG ĐỘT SESSION ASP.NET)
             tasks = [
-                scrape_single_section_async(context, current_date, sec, today_str, now_vn, tz_vn, is_status_only, current_live_statuses)
+                scrape_single_section_async(browser, current_date, sec, today_str, now_vn, tz_vn, is_status_only, current_live_statuses)
                 for sec in sections
             ]
             results = await asyncio.gather(*tasks)
@@ -799,7 +806,7 @@ async def main_async():
 
         await browser.close()
 
-    print("=== ĐÃ HOÀN TẤT CẬP NHẬT SONG SONG 4 TAB CHUẨN XÁC 100%! ===")
+    print("=== ĐÃ HOÀN TẤT CẬP NHẬT SONG SONG 4 CONTEXT CHUẨN XÁC 100%! ===")
 
 if __name__ == "__main__":
     asyncio.run(main_async())
