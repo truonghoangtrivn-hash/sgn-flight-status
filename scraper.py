@@ -50,7 +50,6 @@ def _is_valid_dir_remark(rem, s_dir):
             if k in ru: return False
     return True
 
-# Kiểm tra chuyến bay nằm trong khung +/- 60 phút (mở biên an toàn +/- 90 phút cho chuyến delay) so với giờ hiện tại
 def _is_in_priority_window(c_date, sched_str, est_str, n_vn, tz):
     now_mins = n_vn.hour * 60 + n_vn.minute
     for t_s in [sched_str, est_str]:
@@ -99,7 +98,6 @@ def _should_run_full_3days():
             return True
         last_full = int(lk.get("last_full_ms") or 0)
         now_ms = int(time.time() * 1000)
-        # Cứ mỗi 20 phút (1.200.000 ms) khi chạy tự động sẽ quét đầy đủ cả 3 ngày
         return (now_ms - last_full) >= 1150000
     except Exception:
         return True
@@ -315,12 +313,18 @@ def _0x20(d, res_map, tz, is_st=False):
         for (sd, st), fl in res_map.items():
             for f in fl:
                 fn = (f.get("flight_no") or "").replace(" ", "").upper()
-                rm = f.get("remarks", "Normal")
+                rm = (f.get("remarks") or "Normal").strip()
                 if fn and _is_valid_dir_remark(rm, sd):
                     flook[(sd, st, fn)] = f
+                    # Mọi chuyến bay đã đọc từ VIAGS đều cập nhật trạng thái mới nhất vào live_statuses
+                    old_ls = (ls_map.get(fn) or "").upper()
                     in_win = _is_in_priority_window(d, f.get("scheduled"), f.get("estimated"), n_vn, tz)
-                    if in_win or rm != "Normal" or fn not in ls_map:
-                        st_up[fn] = rm
+                    if not in_win:
+                        if sd == "Departure" and "DEPARTED" in old_ls and "DEPARTED" not in rm.upper():
+                            rm = ls_map[fn]
+                        elif sd == "Arrival" and "LANDED" in old_ls and "LANDED" not in rm.upper():
+                            rm = ls_map[fn]
+                    st_up[fn] = rm
 
         cnt = 0
         for it in ex_l:
@@ -380,8 +384,7 @@ def _0x20(d, res_map, tz, is_st=False):
                     except Exception:
                         pass
                 frem = f.get("remarks", cr)
-                if in_win or frem != "Normal" or fn in ls_map:
-                    st_up[fn] = frem
+                st_up[fn] = frem
             c_new.append(f)
 
     fin = pres + c_new
@@ -497,9 +500,9 @@ async def _0x23(page, sel, val):
     try:
         async with page.expect_response(lambda r: "flight-schedules" in r.url and r.request.method == "POST", timeout=15000):
             await page.select_option(sel, value=val)
-        await asyncio.sleep(0.7)
+        await asyncio.sleep(0.8)
     except Exception:
-        await asyncio.sleep(1.0)
+        await asyncio.sleep(1.1)
 
 async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
     s_o, s_s, s_t, s_d = _CFG["s_orig"], _CFG["s_stn"], _CFG["s_trp"], _CFG["s_dt"]
@@ -517,13 +520,13 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
         try:
             await page.goto(_CFG["src_url"], wait_until="domcontentloaded", timeout=35000)
             await page.wait_for_selector(s_o, state="attached", timeout=20000)
-            await asyncio.sleep(0.35)
+            await asyncio.sleep(0.4)
 
             await page.evaluate(f"""(td) => {{
                 const inp = document.querySelector('{s_d}, [name$="datetimepicker1"]');
                 if (inp && inp.value !== td) inp.value = td;
             }}""", c_date)
-            await asyncio.sleep(0.1)
+            await asyncio.sleep(0.15)
 
             await _0x23(page, s_o, "SGN")
             if sec["s"] != "DOM": await _0x23(page, s_s, sec["s"])
@@ -561,21 +564,32 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                         break
 
                 await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-                await asyncio.sleep(0.15)
-                btn = page.locator(".c-btn1:not(.hidden):visible, span.c-btn1:not(.hidden):visible")
-                if await btn.count() > 0 and await btn.first.is_visible():
+                await asyncio.sleep(0.35)
+
+                # Chờ nút Load more (.c-btn1) bật sáng lại tới 2.5s để không bao giờ thoát sớm ở giữa ngày
+                btn = page.locator(".c-btn1:not(.hidden), span.c-btn1:not(.hidden)")
+                btn_ready = False
+                for _ in range(8):
+                    if await btn.count() > 0 and await btn.first.is_visible():
+                        btn_ready = True
+                        break
+                    await asyncio.sleep(0.25)
+
+                if btn_ready:
                     lc += 1
                     try:
                         prc = await page.locator(".c-table1 table tbody tr, table tbody tr").count()
                         await btn.first.scroll_into_view_if_needed()
                         await btn.first.click(timeout=2500)
-                        for _ in range(10):
-                            await asyncio.sleep(0.18)
+                        for _ in range(14):
+                            await asyncio.sleep(0.22)
                             crc = await page.locator(".c-table1 table tbody tr, table tbody tr").count()
-                            if crc > prc: break
+                            if crc > prc:
+                                break
                     except Exception:
                         break
-                    if lc >= 25: break
+                    if lc >= 25:
+                        break
                 else:
                     break
 
@@ -637,8 +651,7 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                                         elif du == "ARRIVAL" and "LANDED" in prev_st.upper(): rm = prev_st
                                 except Exception:
                                     pass
-                        if in_win or rm != "Normal":
-                            instant_live_push[fno] = rm
+                        instant_live_push[fno] = rm
                     else:
                         rm = _0x19(rm, sec["dt"])
 
@@ -685,9 +698,6 @@ async def _main():
     t_dates = [y_str, t_str, tm_str, da_str] if is_overnight_shift else [t_str, tm_str, da_str]
     raw_mode = os.environ.get("SCRAPE_MODE", "auto_offline")
 
-    # Tự động phân phối thông minh khi chạy ngầm Offline (auto_offline):
-    # Nếu đã đủ 20 phút kể từ lần quét full 3 ngày gần nhất -> chạy scheduled_auto (quét đủ 3 ngày + LIVE)
-    # Ngược lại -> chạy status_only (quét siêu tốc Remarks +/- 60 phút + LIVE)
     if raw_mode == "auto_offline":
         mode = "scheduled_auto" if _should_run_full_3days() else "status_only"
     else:
@@ -725,7 +735,6 @@ async def _main():
             {"s": "INT", "t": "A", "ft": "International", "dt": "Arrival"}
         ]
 
-        # BƯỚC 1 (ƯU TIÊN SỐ 1): QUÉT VIAGS LẤY REMARKS (+/- 60 PHÚT) -> STATUS TRƯỚC TIÊN
         async with async_playwright() as p:
             br = await p.chromium.launch(headless=True)
             for cd in s_dates:
@@ -736,7 +745,6 @@ async def _main():
                     _0x20(cd, rmap, tz, is_st=is_st)
             await br.close()
 
-        # BƯỚC 2 (TÍCH HỢP NGAY SAU KHI ĐÃ ĐẨY XONG STATUS): QUÉT ĐA LUỒNG 3 TẦNG LIVE (FR24)
         _0x22(active_dates + [tm_str], datetime.now(tz))
 
         if mode == "scheduled_auto":
