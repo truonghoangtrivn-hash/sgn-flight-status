@@ -499,9 +499,9 @@ async def _0x23(page, sel, val):
     try:
         async with page.expect_response(lambda r: "flight-schedules" in r.url and r.request.method == "POST", timeout=15000):
             await page.select_option(sel, value=val)
-        await asyncio.sleep(1.2)
-    except Exception:
         await asyncio.sleep(1.5)
+    except Exception:
+        await asyncio.sleep(1.8)
 
 async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
     s_o, s_s, s_t, s_d = _CFG["s_orig"], _CFG["s_stn"], _CFG["s_trp"], _CFG["s_dt"]
@@ -526,24 +526,15 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
             if sec["t"] != "D":
                 await _0x23(page, s_t, sec["t"])
 
-            valid_table_header = False
-            for _ in range(4):
+            for _ in range(3):
                 ths = await page.locator(".c-table1 table thead tr th, table thead tr th").all()
                 hc = [(await th.inner_text()).strip().lower() for th in ths]
-                if sec["dt"] == "Arrival":
-                    if "from" in hc and "destination" not in hc:
-                        valid_table_header = True
-                        break
+                if sec["dt"] == "Arrival" and ("destination" in hc) and ("from" not in hc):
                     await _0x23(page, s_t, "A")
-                else:
-                    if "destination" in hc and "from" not in hc:
-                        valid_table_header = True
-                        break
+                elif sec["dt"] == "Departure" and ("from" in hc) and ("destination" not in hc):
                     await _0x23(page, s_t, "D")
-
-            if not valid_table_header:
-                await ctx.close()
-                continue
+                else:
+                    break
 
             lc = 0
             while True:
@@ -578,13 +569,6 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
             }""")
 
             hdrs = tdata.get("headers", [])
-            if sec["dt"] == "Arrival" and ("from" not in hdrs or "destination" in hdrs):
-                await ctx.close()
-                continue
-            if sec["dt"] == "Departure" and ("destination" not in hdrs or "from" in hdrs):
-                await ctx.close()
-                continue
-
             rows = tdata.get("rows", [])
             s_fl = []
             instant_live_push = {}
