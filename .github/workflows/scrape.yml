@@ -2,7 +2,8 @@ name: SGN Core Telemetry Sync
 
 on:
   schedule:
-    - cron: '*/20 * * * *'
+    # Tự động chạy ngầm 24/7 ngay cả khi Offline hoàn toàn
+    - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
       mode:
@@ -11,7 +12,7 @@ on:
         default: 'status_only'
 
 concurrency:
-  group: vna-sgn-core-${{ github.event.inputs.mode || 'scheduled_auto' }}
+  group: vna-sgn-unified-core
   cancel-in-progress: false
 
 jobs:
@@ -43,6 +44,6 @@ jobs:
       - name: Execute telemetry worker
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          SCRAPE_MODE: ${{ github.event.inputs.mode || 'scheduled_auto' }}
+          SCRAPE_MODE: ${{ github.event.inputs.mode || 'auto_offline' }}
         run: |
           python scraper.py
