@@ -148,7 +148,6 @@
       }
     });
 
-    // Tự động tính số phút Trễ (+45m, +1h23m màu đỏ) hoặc Sớm (-10m màu xanh)
     function _calcDiffBadge(schedStr, targetStr) {
       if (!schedStr || !targetStr || schedStr === '--:--' || targetStr === '--:--' || targetStr === '--' || schedStr === targetStr) return '';
       const p1 = schedStr.split(':').map(Number);
@@ -292,7 +291,6 @@
 
     let currentType = localStorage.getItem('vna_selected_type') || 'Domestic';
     let currentDirection = localStorage.getItem('vna_selected_bound') || 'Departure';
-    const autoPilotEnabled = true;
     let rememberedSearch = localStorage.getItem('vna_search_query') || '';
     
     let rawFlights = [];
@@ -300,13 +298,17 @@
     let nextDateStr = '';
     let needsInitialCenter = true;
 
-    let isTodayUpdating = false;
-    let isVecUpdating = false;
-    let isStatusUpdating = false;
-
     let _u1 = null, _u2 = null, _d1 = [], _d2 = [];
     let _u3 = null, _u4 = null, _m1 = {}, _m2 = {};
     let _u5 = null, _u6 = null, _s1 = {}, _s2 = {};
+
+    // Theo dõi Đèn Báo system_lock trên Firebase để chống bắn trùng lệnh khi nghẽn mạng hoặc nhiều tab
+    let sysLockState = { running: false, started_ms: 0, finished_ms: 0, updated_ms: 0 };
+    let localTriggerCooldownUntil = 0;
+
+    onValue(ref(_db, 'system_lock'), (snap) => {
+      sysLockState = snap.val() || { running: false, started_ms: 0, finished_ms: 0, updated_ms: 0 };
+    }, () => {});
 
     const datePicker = document.getElementById('datePicker');
     const searchInput = document.getElementById('searchInput');
@@ -400,8 +402,6 @@
       }
     }
 
-    // Chỉ chặn giờ LIVE ảo của các chuyến bay trong TƯƠNG LAI chưa tới khung giờ bay,
-    // GIỮ NGUYÊN 100% lịch sử giờ LIVE của các chuyến đã bay trong ngày hôm nay và ngày hôm qua!
     function _inWindow(flightObj) {
       const fDate = flightObj.date;
       const staStr = flightObj.scheduled;
@@ -483,7 +483,6 @@
         const routeRaw = (f.route || f.destination_or_from || '').trim();
         if (!routeRaw || routeRaw === '--') return false;
 
-        // Chặn tuyệt đối các chuyến Đi (Departed/Boarding/Check-in) bị lẫn vào bảng Đến (ARR)
         if (!_isValidDirStatus(f.remarks, f.direction)) return false;
 
         const currentStatus = getPriorityStatus(f).toUpperCase();
@@ -633,10 +632,8 @@
         const trId = isCurrentFocus ? 'id="currentFocusFlight"' : '';
         const timeBadge = isNextDayFlight ? `<span class="text-[9px] sm:text-[11px] text-sky-600 font-bold ml-0.5 font-mono">(+1)</span>` : '';
 
-        // Tính phút Trễ / Sớm cho cột ETD/ETA
         const estDiffBadge = _calcDiffBadge(f.scheduled, f.estimated);
 
-        // Tính phút Trễ / Sớm cho cột LIVE
         const liveEtaVal = _getLiveEta(f);
         const liveDiffBadge = (liveEtaVal !== '--') ? _calcDiffBadge(f.scheduled, liveEtaVal) : '';
         const liveEtaCell = (liveEtaVal !== '--')
@@ -711,39 +708,28 @@
       renderFlights(true);
     };
 
-    window.triggerRefreshToday = async () => {
-      if (isTodayUpdating) return;
-      isTodayUpdating = true;
-      try { await fetch('/api/refresh', { method: 'POST' }); } catch (e) {}
-      setTimeout(() => { isTodayUpdating = false; }, 80000);
-    };
+    // ĐIỀU PHỐI TỰ ĐỘNG THÔNG MINH CÓ ĐÈN BÁO SYSTEM_LOCK (90 GIÂY + DỰ PHÒNG NGHẼN MẠNG)
+    async function _smartHeartbeatCheck() {
+      const nowMs = Date.now();
+      if (nowMs < localTriggerCooldownUntil) return;
 
-    window.triggerRefreshVec = async () => {
-      if (isVecUpdating) return;
-      isVecUpdating = true;
-      try { await fetch('/api/refresh-fr24', { method: 'POST' }); } catch (e) {}
-      setTimeout(() => { isVecUpdating = false; }, 25000);
-    };
+      // Nếu robot đang chạy trên GitHub (và chưa quá 4 phút timeout an toàn), kiên nhẫn đợi robot chạy xong
+      if (sysLockState.running && (nowMs - (sysLockState.started_ms || 0) < 240000)) {
+        return;
+      }
 
-    window.triggerRefreshStatus = async () => {
-      if (isStatusUpdating) return;
-      isStatusUpdating = true;
-      try { await fetch('/api/refresh-status', { method: 'POST' }); } catch (e) {}
-      setTimeout(() => { isStatusUpdating = false; }, 35000);
-    };
+      const lastActivityMs = Math.max(sysLockState.finished_ms || 0, sysLockState.started_ms || 0);
+      // Nếu đã qua 90 giây kể từ lần hoàn tất gần nhất -> kích hoạt 1 lượt quét mới
+      if (nowMs - lastActivityMs >= 90000) {
+        localTriggerCooldownUntil = nowMs + 90000;
+        try {
+          await fetch('/api/refresh-status', { method: 'POST' });
+        } catch (e) {}
+      }
+    }
 
-    let autoSec = 0;
-
-    setInterval(() => {
-      if (!autoPilotEnabled) return;
-      autoSec++;
-      if (autoSec % 60 === 0 && !isStatusUpdating) window.triggerRefreshStatus();
-      if ((autoSec + 20) % 180 === 0 && !isVecUpdating) window.triggerRefreshVec();
-      if ((autoSec + 40) % 600 === 0 && !isTodayUpdating) window.triggerRefreshToday();
-    }, 1000);
-
-    // Kích hoạt quét LIVE (FR24) ngay khi mở trang để luôn có giờ LIVE mới nhất
-    setTimeout(() => { window.triggerRefreshVec(); }, 2000);
+    setInterval(_smartHeartbeatCheck, 10000);
+    setTimeout(_smartHeartbeatCheck, 3500);
 
     updateButtonUI();
     listenToFlights(rememberedDate);
