@@ -57,71 +57,60 @@
 </head>
 <body oncontextmenu="return false;" class="bg-slate-100 min-h-screen text-slate-800 font-sans antialiased selection:bg-vna-gold selection:text-vna-dark select-none">
 
-  <div class="sticky top-0 z-50 shadow-md">
-    <!-- 1. Header chính -->
-    <header class="bg-vna-dark text-white border-b-2 border-vna-gold px-3 py-2 sm:px-6 sm:py-2.5">
-      <div class="max-w-6xl mx-auto flex items-center justify-between">
-        <div class="flex items-center space-x-2 sm:space-x-3">
-          <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-vna-navy border border-vna-gold/40 flex items-center justify-center shadow-inner">
-            <i class="fa-solid fa-plane-departure text-vna-gold text-sm sm:text-base"></i>
+  <!-- THANH HEADER DUY NHẤT: TÍCH HỢP TOÀN BỘ LOGO & CỤM ĐIỀU KHIỂN (GỌN GÀNG, SANG TRỌNG) -->
+  <header class="sticky top-0 z-50 bg-vna-dark text-white border-b-2 border-vna-gold px-2.5 py-1.5 sm:px-5 sm:py-2 shadow-md">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      
+      <!-- Cột Trái: Logo & Tiêu đề -->
+      <div class="flex items-center space-x-2">
+        <div class="w-8 h-8 rounded-lg bg-vna-navy border border-vna-gold/40 flex items-center justify-center shadow-inner">
+          <i class="fa-solid fa-plane-departure text-vna-gold text-sm"></i>
+        </div>
+        <div>
+          <div class="flex items-center space-x-1.5">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white font-mono leading-none">SGN MONITOR</h1>
+            <span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-vna-gold text-vna-dark font-mono">VNA</span>
           </div>
-          <div>
-            <div class="flex items-center space-x-1.5">
-              <h1 class="text-base sm:text-xl font-bold tracking-tight text-white font-mono leading-none">SGN MONITOR</h1>
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-vna-gold text-vna-dark font-mono">VNA</span>
-            </div>
-            <p class="text-[10px] sm:text-xs text-sky-200 font-medium leading-tight mt-0.5">Tan Son Nhat (SGN/VVTS)</p>
-          </div>
+          <p class="text-[9px] sm:text-[10px] text-sky-200 font-medium leading-tight mt-0.5">Tan Son Nhat (SGN/VVTS)</p>
         </div>
       </div>
-    </header>
 
-    <!-- 2. Thanh điều khiển Bộ lọc (THU GỌN CHIỀU NGANG, NẰM SÁT NHAU, DỄ RÊ CHUỘT, NỔI BẬT) -->
-    <div class="bg-white/95 backdrop-blur border-b border-slate-200 px-3 py-1.5 sm:px-6 sm:py-2">
-      <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <!-- Cột Phải: Toàn bộ Cụm điều khiển (DATE, FIND, DOM/INTL, DEP/ARR nằm sát nhau) -->
+      <div class="flex items-center space-x-1.5 sm:space-x-2.5 flex-wrap sm:flex-nowrap gap-y-1">
         
-        <!-- Cụm 1: Ô DATE & Ô TÌM KIẾM (Thu hẹp chiều ngang gọn gàng, có icon & nhãn sắc nét) -->
-        <div class="flex items-center space-x-2 flex-wrap sm:flex-nowrap gap-y-1">
-          
-          <!-- Ô 1: DATE (Chiều rộng cố định gọn gàng w-40, không tràn màn hình) -->
-          <div class="flex items-center bg-slate-50 border border-slate-300 hover:border-vna-blue focus-within:border-vna-blue focus-within:ring-1 focus-within:ring-vna-blue/30 rounded-lg px-2 h-8 sm:h-8.5 transition shadow-2xs">
-            <label for="datePicker" class="text-[11px] font-bold text-slate-500 font-mono flex items-center whitespace-nowrap cursor-pointer mr-1">
-              <i class="fa-regular fa-calendar-days text-vna-blue mr-1"></i>DATE:
-            </label>
-            <input type="date" id="datePicker" class="bg-transparent text-xs font-mono font-bold text-slate-800 focus:outline-none w-28 sm:w-30 cursor-pointer">
-          </div>
-
-          <!-- Ô 2: SEARCH (Thu gọn w-36 sm:w-44, vừa đủ tìm số hiệu/tên sân bay) -->
-          <div class="flex items-center bg-slate-50 border border-slate-300 hover:border-vna-blue focus-within:border-vna-blue focus-within:ring-1 focus-within:ring-vna-blue/30 rounded-lg px-2.5 h-8 sm:h-8.5 transition shadow-2xs">
-            <i class="fa-solid fa-magnifying-glass text-vna-blue text-xs mr-1.5"></i>
-            <input type="text" id="searchInput" placeholder="VN205, DAD..." class="bg-transparent text-xs font-mono text-slate-800 placeholder-slate-400 focus:outline-none w-28 sm:w-36 font-semibold">
-          </div>
-
+        <!-- Ô 1: DATE (Nền tối viền vàng sang trọng, vừa vặn w-36 sm:w-40) -->
+        <div class="flex items-center bg-vna-navy/90 border border-vna-gold/40 hover:border-vna-gold focus-within:border-vna-gold focus-within:ring-1 focus-within:ring-vna-gold/50 rounded-lg px-2 h-7.5 sm:h-8 transition shadow-xs">
+          <label for="datePicker" class="text-[10px] sm:text-[11px] font-bold text-yellow-300/90 font-mono flex items-center whitespace-nowrap cursor-pointer mr-1">
+            <i class="fa-regular fa-calendar-days text-vna-gold mr-1"></i>DATE:
+          </label>
+          <input type="date" id="datePicker" class="bg-transparent text-xs font-mono font-bold text-white focus:outline-none w-26 sm:w-28 cursor-pointer [color-scheme:dark]">
         </div>
 
-        <!-- Cụm 2: NÚT TYPE (DOM/INTL) & BOUND (DEP/ARR) (Thu nhỏ chiều ngang, Nổi bật màu VNA) -->
-        <div class="flex items-center space-x-2">
-          
-          <!-- Cụm 3: TYPE: DOM | INTL (Rộng gọn w-32 sm:w-36) -->
-          <div class="flex items-center bg-slate-200/80 p-0.5 rounded-lg border border-slate-300 shadow-inner w-32 sm:w-36 h-8 sm:h-8.5">
-            <button onclick="setType('Domestic')" id="btn-type-Domestic" class="type-btn flex-1 py-1 flex items-center justify-center text-xs font-bold rounded-md transition font-mono">DOM</button>
-            <button onclick="setType('International')" id="btn-type-International" class="type-btn flex-1 py-1 flex items-center justify-center text-xs font-bold rounded-md transition font-mono">INTL</button>
-          </div>
+        <!-- Ô 2: SEARCH (Nền tối viền vàng, gọn gàng w-28 sm:w-36) -->
+        <div class="flex items-center bg-vna-navy/90 border border-vna-gold/40 hover:border-vna-gold focus-within:border-vna-gold focus-within:ring-1 focus-within:ring-vna-gold/50 rounded-lg px-2.5 h-7.5 sm:h-8 transition shadow-xs">
+          <i class="fa-solid fa-magnifying-glass text-vna-gold text-xs mr-1.5"></i>
+          <input type="text" id="searchInput" placeholder="VN205, DAD..." class="bg-transparent text-xs font-mono text-white placeholder-slate-400 focus:outline-none w-24 sm:w-32 font-semibold">
+        </div>
 
-          <!-- Cụm 4: BOUND: DEP | ARR (Rộng gọn w-32 sm:w-36) -->
-          <div class="flex items-center bg-slate-200/80 p-0.5 rounded-lg border border-slate-300 shadow-inner w-32 sm:w-36 h-8 sm:h-8.5">
-            <button onclick="setDirection('Departure')" id="btn-dir-Departure" class="dir-btn flex-1 py-1 flex items-center justify-center text-xs font-bold rounded-md transition font-mono">DEP</button>
-            <button onclick="setDirection('Arrival')" id="btn-dir-Arrival" class="dir-btn flex-1 py-1 flex items-center justify-center text-xs font-bold rounded-md transition font-mono">ARR</button>
-          </div>
+        <!-- Cụm 3: TYPE: DOM | INTL (Nổi bật rực rỡ chuẩn VNA) -->
+        <div class="flex items-center bg-vna-navy/90 p-0.5 rounded-lg border border-vna-gold/40 shadow-inner w-28 sm:w-32 h-7.5 sm:h-8">
+          <button onclick="setType('Domestic')" id="btn-type-Domestic" class="type-btn flex-1 py-1 flex items-center justify-center text-xs font-bold rounded-md transition font-mono">DOM</button>
+          <button onclick="setType('International')" id="btn-type-International" class="type-btn flex-1 py-1 flex items-center justify-center text-xs font-bold rounded-md transition font-mono">INTL</button>
+        </div>
 
+        <!-- Cụm 4: BOUND: DEP | ARR (Nổi bật rực rỡ chuẩn VNA) -->
+        <div class="flex items-center bg-vna-navy/90 p-0.5 rounded-lg border border-vna-gold/40 shadow-inner w-28 sm:w-32 h-7.5 sm:h-8">
+          <button onclick="setDirection('Departure')" id="btn-dir-Departure" class="dir-btn flex-1 py-1 flex items-center justify-center text-xs font-bold rounded-md transition font-mono">DEP</button>
+          <button onclick="setDirection('Arrival')" id="btn-dir-Arrival" class="dir-btn flex-1 py-1 flex items-center justify-center text-xs font-bold rounded-md transition font-mono">ARR</button>
         </div>
 
       </div>
-    </div>
-  </div>
 
-  <!-- Main Container (Khung hiển thị gom lại tối ưu max-w-6xl) -->
-  <main class="max-w-6xl mx-auto px-1 sm:px-4 py-1.5 sm:py-2.5">
+    </div>
+  </header>
+
+  <!-- Main Container (Khung hiển thị rộng rãi, tăng chiều cao xem bảng) -->
+  <main class="max-w-7xl mx-auto px-1 sm:px-4 py-1.5 sm:py-2.5">
     <div class="flex items-center justify-between mb-1.5 px-1 font-mono text-[10px] sm:text-xs">
       <div class="text-slate-600 font-semibold">
         <span>SHOWING: <strong id="flightCount" class="text-vna-blue font-bold text-xs sm:text-sm">0</strong> FLIGHTS</span>
@@ -131,8 +120,9 @@
       </div>
     </div>
 
+    <!-- Tăng tối đa chiều cao bảng chuyến bay vì đã bỏ thanh lọc thứ 2 -->
     <div class="bg-white rounded-lg sm:rounded-2xl shadow-sm border border-slate-300 overflow-hidden">
-      <div class="overflow-x-auto overflow-y-auto max-h-[calc(100vh-155px)] sm:max-h-[calc(100vh-180px)] custom-table-scroll">
+      <div class="overflow-x-auto overflow-y-auto max-h-[calc(100vh-110px)] sm:max-h-[calc(100vh-125px)] custom-table-scroll">
         <table class="w-full text-left border-collapse">
           <thead id="flightsTableHead"></thead>
           <tbody id="flightsTableBody" class="text-xs"></tbody>
@@ -403,18 +393,18 @@
     datePicker.value = rememberedDate;
     searchInput.value = rememberedSearch;
 
-    // NÂNG CẤP NÚT BẤM: ĐỔI MÀU NỔI BẬT CHUẨN VNA NAVY & VÀNG HOA SEN
+    // NÂNG CẤP NÚT BẤM HEADER: SẮC NÉT TRÊN NỀN TỐI VNA
     function updateButtonUI() {
       document.querySelectorAll('.type-btn').forEach(b => {
-        b.className = 'type-btn flex-1 py-1 flex items-center justify-center text-xs font-bold rounded-md transition text-slate-600 hover:text-slate-900 cursor-pointer font-mono';
+        b.className = 'type-btn flex-1 py-1 flex items-center justify-center text-xs font-bold rounded-md transition text-slate-300 hover:text-white cursor-pointer font-mono';
       });
       const activeTypeBtn = document.getElementById(`btn-type-${currentType}`);
       if (activeTypeBtn) {
-        activeTypeBtn.className = 'type-btn flex-1 py-1 flex items-center justify-center text-xs font-extrabold rounded-md transition bg-vna-dark text-yellow-300 shadow-sm border border-vna-gold/60 cursor-pointer font-mono';
+        activeTypeBtn.className = 'type-btn flex-1 py-1 flex items-center justify-center text-xs font-extrabold rounded-md transition bg-vna-gold text-slate-950 shadow-sm border border-vna-goldLight cursor-pointer font-mono';
       }
 
       document.querySelectorAll('.dir-btn').forEach(b => {
-        b.className = 'dir-btn flex-1 py-1 flex items-center justify-center text-xs font-bold rounded-md transition text-slate-600 hover:text-slate-900 cursor-pointer font-mono';
+        b.className = 'dir-btn flex-1 py-1 flex items-center justify-center text-xs font-bold rounded-md transition text-slate-300 hover:text-white cursor-pointer font-mono';
       });
       const activeDirBtn = document.getElementById(`btn-dir-${currentDirection}`);
       if (activeDirBtn) {
@@ -717,7 +707,6 @@
         const trId = isCurrentFocus ? 'id="currentFocusFlight"' : '';
         const timeBadge = isNextDayFlight ? `<span class="text-[9px] sm:text-[11px] text-sky-600 font-bold ml-0.5 font-mono">(+1)</span>` : '';
 
-        // TÍCH HỢP BIỂU TƯỢNG (i) CHO CÁC Ô CÓ LỊCH SỬ THAY ĐỔI
         const fNo = f.flight_no || '';
 
         // 1. STD / STA
@@ -740,7 +729,7 @@
           ? _renderValueWithHistory(f.belt || '--', fNo, 'BELT', f.h_belt, 'px-1.5 py-0.5 bg-slate-100 font-bold font-mono text-[10px] sm:text-xs rounded border border-slate-300')
           : '';
 
-        // 5. CỘT LIVE (Không bao giờ lưu lịch sử)
+        // 5. CỘT LIVE
         const liveEtaVal = _getLiveEta(f);
         const liveDiffBadge = (liveEtaVal !== '--') ? _calcDiffBadge(f.scheduled, liveEtaVal) : '';
         const liveEtaCell = (liveEtaVal !== '--')
