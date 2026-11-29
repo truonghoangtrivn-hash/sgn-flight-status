@@ -50,7 +50,7 @@ def _is_valid_dir_remark(rem, s_dir):
             if k in ru: return False
     return True
 
-# Kiểm tra chuyến bay có nằm trong cửa sổ ưu tiên +/- 60 phút (mở rộng biên an toàn +/- 90 phút cho chuyến delay) so với hiện tại
+# Kiểm tra chuyến bay nằm trong khung +/- 60 phút (mở biên an toàn +/- 90 phút cho chuyến delay) so với giờ hiện tại
 def _is_in_priority_window(c_date, sched_str, est_str, n_vn, tz):
     now_mins = n_vn.hour * 60 + n_vn.minute
     for t_s in [sched_str, est_str]:
@@ -73,6 +73,36 @@ def _0x10():
         raise RuntimeError("ERR_ENV_01")
     if not firebase_admin._apps:
         firebase_admin.initialize_app(credentials.Certificate(json.loads(sa)), {"databaseURL": _CFG["rtdb"]})
+
+def _set_system_lock(is_running, mode_str, is_full_done=False):
+    try:
+        now_ms = int(time.time() * 1000)
+        payload = {
+            "running": is_running,
+            "mode": mode_str,
+            "updated_ms": now_ms
+        }
+        if is_running:
+            payload["started_ms"] = now_ms
+        else:
+            payload["finished_ms"] = now_ms
+        if is_full_done:
+            payload["last_full_ms"] = now_ms
+        db.reference("system_lock").update(payload)
+    except Exception:
+        pass
+
+def _should_run_full_3days():
+    try:
+        lk = db.reference("system_lock").get()
+        if not isinstance(lk, dict):
+            return True
+        last_full = int(lk.get("last_full_ms") or 0)
+        now_ms = int(time.time() * 1000)
+        # Cứ mỗi 20 phút (1.200.000 ms) khi chạy tự động sẽ quét đầy đủ cả 3 ngày
+        return (now_ms - last_full) >= 1150000
+    except Exception:
+        return True
 
 def _0x11(e_s, s_s):
     if not e_s or e_s == "--" or not s_s or s_s == "--:--":
@@ -310,7 +340,6 @@ def _0x20(d, res_map, tz, is_st=False):
                 in_win = _is_in_priority_window(d, it.get("scheduled"), it.get("estimated"), n_vn, tz)
                 orem = (it.get("remarks") or "").strip().upper()
 
-                # Trong khung giờ +/- 60 phút: Cập nhật thẳng 100% Remarks mới nhất từ VIAGS
                 if not in_win:
                     if sd == "Departure" and "DEPARTED" in orem and "DEPARTED" not in nrem.upper(): continue
                     if sd == "Arrival" and "LANDED" in orem and "LANDED" not in nrem.upper(): continue
@@ -475,7 +504,6 @@ async def _0x23(page, sel, val):
 async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
     s_o, s_s, s_t, s_d = _CFG["s_orig"], _CFG["s_stn"], _CFG["s_trp"], _CFG["s_dt"]
 
-    # Khi chạy luồng riêng status_only: Dừng bấm Load more ngay khi bảng vượt qua mốc (Giờ hiện tại + 75 phút)
     stop_hhmm = "23:59"
     if is_st and c_date == t_str:
         stop_dt = n_vn + timedelta(minutes=75)
@@ -630,7 +658,6 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                         "airport": "SGN"
                     })
 
-            # BẮN TỨC THÌ (INSTANT PUSH) VÀO LIVE_STATUSES NGAY KHI TAB VỪA ĐỌC XONG REMARKS
             if is_st and instant_live_push and c_date <= t_str:
                 try:
                     db.reference(f"{_CFG['b_ls']}/{c_date}").update(instant_live_push)
@@ -656,51 +683,72 @@ async def _main():
 
     is_overnight_shift = (n_vn.hour < 4)
     t_dates = [y_str, t_str, tm_str, da_str] if is_overnight_shift else [t_str, tm_str, da_str]
-    mode = os.environ.get("SCRAPE_MODE", "scheduled_auto")
+    raw_mode = os.environ.get("SCRAPE_MODE", "auto_offline")
+
+    # Tự động phân phối thông minh khi chạy ngầm Offline (auto_offline):
+    # Nếu đã đủ 20 phút kể từ lần quét full 3 ngày gần nhất -> chạy scheduled_auto (quét đủ 3 ngày + LIVE)
+    # Ngược lại -> chạy status_only (quét siêu tốc Remarks +/- 60 phút + LIVE)
+    if raw_mode == "auto_offline":
+        mode = "scheduled_auto" if _should_run_full_3days() else "status_only"
+    else:
+        mode = raw_mode
+
+    _set_system_lock(True, mode)
 
     try:
-        db.reference(f"{_CFG['b_ls']}/{tm_str}").delete()
-        db.reference(f"{_CFG['b_ls']}/{da_str}").delete()
-        db.reference(f"{_CFG['b_eta']}/{da_str}").delete()
-    except Exception:
-        pass
+        try:
+            db.reference(f"{_CFG['b_ls']}/{tm_str}").delete()
+            db.reference(f"{_CFG['b_ls']}/{da_str}").delete()
+            db.reference(f"{_CFG['b_eta']}/{da_str}").delete()
+        except Exception:
+            pass
 
-    # LUỒNG 1: CHUYÊN BIỆT CHO FLIGHTRADAR24
-    if mode == "fr24_only":
-        _0x22(t_dates, n_vn)
-        return
-
-    # LUỒNG 2: CHUYÊN BIỆT 100% CHO REMARKS (+/- 60 PHÚT) -> STATUS (KHÔNG CHẠY FR24 ĐỂ ĐẠT TỐC ĐỘ TỐI ĐA)
-    is_st = (mode == "status_only")
-    if is_st:
-        s_dates = [y_str, t_str] if is_overnight_shift else [t_str]
-    elif mode == "today_only":
-        active_dates = [y_str, t_str] if is_overnight_shift else [t_str]
-        _0x22(active_dates + [tm_str], n_vn)
-        s_dates = active_dates + [tm_str, da_str] if not _0x17(da_str) else active_dates
-    else:
-        s_dates = ([y_str] if is_overnight_shift else []) + [t_str, tm_str, da_str]
-        if mode == "scheduled_auto":
+        if mode == "fr24_only":
             _0x22(t_dates, n_vn)
+            _set_system_lock(False, mode)
+            return
+
+        is_st = (mode == "status_only")
+        active_dates = [y_str, t_str] if is_overnight_shift else [t_str]
+
+        if is_st:
+            s_dates = active_dates
+        elif mode == "today_only":
+            s_dates = active_dates + [tm_str, da_str] if not _0x17(da_str) else active_dates
+        else:
+            s_dates = ([y_str] if is_overnight_shift else []) + [t_str, tm_str, da_str]
+
+        secs = [
+            {"s": "DOM", "t": "D", "ft": "Domestic", "dt": "Departure"},
+            {"s": "DOM", "t": "A", "ft": "Domestic", "dt": "Arrival"},
+            {"s": "INT", "t": "D", "ft": "International", "dt": "Departure"},
+            {"s": "INT", "t": "A", "ft": "International", "dt": "Arrival"}
+        ]
+
+        # BƯỚC 1 (ƯU TIÊN SỐ 1): QUÉT VIAGS LẤY REMARKS (+/- 60 PHÚT) -> STATUS TRƯỚC TIÊN
+        async with async_playwright() as p:
+            br = await p.chromium.launch(headless=True)
+            for cd in s_dates:
+                cls = _0x18(cd) if cd <= t_str else {}
+                res = await asyncio.gather(*[_0x24(br, cd, sc, t_str, n_vn, tz, is_st, cls) for sc in secs])
+                rmap = {k: fl for k, fl in res if fl}
+                if rmap:
+                    _0x20(cd, rmap, tz, is_st=is_st)
+            await br.close()
+
+        # BƯỚC 2 (TÍCH HỢP NGAY SAU KHI ĐÃ ĐẨY XONG STATUS): QUÉT ĐA LUỒNG 3 TẦNG LIVE (FR24)
+        _0x22(active_dates + [tm_str], datetime.now(tz))
+
+        if mode == "scheduled_auto":
             _0x21(n_vn)
+            _set_system_lock(False, mode, is_full_done=True)
+        else:
+            _set_system_lock(False, mode, is_full_done=False)
 
-    secs = [
-        {"s": "DOM", "t": "D", "ft": "Domestic", "dt": "Departure"},
-        {"s": "DOM", "t": "A", "ft": "Domestic", "dt": "Arrival"},
-        {"s": "INT", "t": "D", "ft": "International", "dt": "Departure"},
-        {"s": "INT", "t": "A", "ft": "International", "dt": "Arrival"}
-    ]
-
-    async with async_playwright() as p:
-        br = await p.chromium.launch(headless=True)
-        for cd in s_dates:
-            cls = _0x18(cd) if cd <= t_str else {}
-            res = await asyncio.gather(*[_0x24(br, cd, sc, t_str, n_vn, tz, is_st, cls) for sc in secs])
-            rmap = {k: fl for k, fl in res if fl}
-            if rmap:
-                _0x20(cd, rmap, tz, is_st=is_st)
-        await br.close()
-    print("[SYS-CORE] Execution cycle completed.")
+        print(f"[SYS-CORE] Execution cycle [{mode}] completed.")
+    except Exception:
+        _set_system_lock(False, mode)
+        raise
 
 if __name__ == "__main__":
     asyncio.run(_main())
