@@ -50,6 +50,23 @@ def _is_valid_dir_remark(rem, s_dir):
             if k in ru: return False
     return True
 
+# HÀM THEO DÕI & NỐI TIẾP LỊCH SỬ THAY ĐỔI (STD/STA, ETD/ETA, GATE, BELT)
+def _track_hist(old_item, new_item, field_name, hist_key, empty_vals):
+    old_val = (old_item.get(field_name) or "").strip()
+    new_val = (new_item.get(field_name) or "").strip()
+    hist = list(old_item.get(hist_key) or [])
+
+    if new_val and new_val not in empty_vals:
+        if old_val and old_val not in empty_vals and old_val != new_val:
+            if not hist:
+                hist = [old_val, new_val]
+            elif hist[-1] != new_val:
+                hist.append(new_val)
+
+    if hist and len(hist) > 1:
+        new_item[hist_key] = hist
+        old_item[hist_key] = hist
+
 def _is_in_priority_window(c_date, sched_str, est_str, n_vn, tz):
     now_mins = n_vn.hour * 60 + n_vn.minute
     for t_s in [sched_str, est_str]:
@@ -284,6 +301,8 @@ def _0x20(d, res_map, tz, is_st=False):
 
     ex_l = []
     seen_keys = set()
+    ex_lookup = {}
+
     for it in raw_ex_l:
         sd = it.get("direction", "")
         st = it.get("flight_type", "")
@@ -298,6 +317,7 @@ def _0x20(d, res_map, tz, is_st=False):
         if k not in seen_keys:
             seen_keys.add(k)
             ex_l.append(it)
+            ex_lookup[(sd, st, fn)] = it
 
     ls_ref = db.reference(f"{_CFG['b_ls']}/{d}")
     ls_map = ls_ref.get()
@@ -332,6 +352,15 @@ def _0x20(d, res_map, tz, is_st=False):
             k = (sd, st, fn)
             if k in flook:
                 nf = flook[k]
+
+                # GHI NHẬN LỊCH SỬ THAY ĐỔI
+                _track_hist(it, nf, "scheduled", "h_sched", ["--:--", "--", ""])
+                _track_hist(it, nf, "estimated", "h_est", ["--:--", "--", ""])
+                if sd == "Departure":
+                    _track_hist(it, nf, "gate", "h_gate", ["--", ""])
+                if sd == "Arrival":
+                    _track_hist(it, nf, "belt", "h_belt", ["--", ""])
+
                 if nf.get("estimated") and nf.get("estimated") != "--:--":
                     it["estimated"] = nf["estimated"]
                 if sd == "Departure" and nf.get("gate") and nf.get("gate") != "--":
@@ -357,6 +386,7 @@ def _0x20(d, res_map, tz, is_st=False):
         print(f"[SYS-CORE] Fast status sync [{d}]: {cnt} records updated.")
         return
 
+    # CHẾ ĐỘ FULL SYNC
     up_secs = set(res_map.keys())
     pres = [f for f in ex_l if (f.get("direction"), f.get("flight_type")) not in up_secs]
     c_new = []
@@ -368,6 +398,17 @@ def _0x20(d, res_map, tz, is_st=False):
             sch = f.get("scheduled", "--:--")
             if not _is_valid_dir_remark(f.get("remarks"), sd):
                 continue
+
+            k = (sd, st, fn)
+            if k in ex_lookup:
+                old_it = ex_lookup[k]
+                _track_hist(old_it, f, "scheduled", "h_sched", ["--:--", "--", ""])
+                _track_hist(old_it, f, "estimated", "h_est", ["--:--", "--", ""])
+                if sd == "Departure":
+                    _track_hist(old_it, f, "gate", "h_gate", ["--", ""])
+                if sd == "Arrival":
+                    _track_hist(old_it, f, "belt", "h_belt", ["--", ""])
+
             if is_fut:
                 f["remarks"] = _0x19(f.get("remarks"), sd)
             else:
