@@ -77,6 +77,22 @@ def _track_hist_with_time(old_item, new_item, field_name, hist_key, empty_vals, 
         new_item[hist_key] = hist
         old_item[hist_key] = hist
 
+def _is_in_priority_window(c_date, sched_str, est_str, n_vn, tz):
+    now_mins = n_vn.hour * 60 + n_vn.minute
+    for t_s in [sched_str, est_str]:
+        if t_s and re.match(r"^\d{2}:\d{2}$", t_s):
+            try:
+                h, m = map(int, t_s.split(":"))
+                f_mins = h * 60 + m
+                diff = abs(f_mins - now_mins)
+                if diff > 720:
+                    diff = 1440 - diff
+                if diff <= 90:
+                    return True
+            except Exception:
+                pass
+    return False
+
 def _0x10():
     sa = os.environ.get("FIREBASE_SERVICE_ACCOUNT")
     if not sa:
@@ -341,7 +357,7 @@ def _0x20(d, res_map, tz, is_st=False):
             if k in flook:
                 nf = flook[k]
 
-                # 1. GHI NHẬN LỊCH SỬ THAY ĐỔI STD/STA, ETD/ETA, GATE, BELT KÈM MỐC THỜI GIAN
+                # GHI NHẬN LỊCH SỬ THAY ĐỔI STD/STA, ETD/ETA, GATE, BELT
                 _track_hist_with_time(it, nf, "scheduled", "h_sched", ["--:--", "--", ""], now_hm)
                 _track_hist_with_time(it, nf, "estimated", "h_est", ["--:--", "--", ""], now_hm)
                 if sd == "Departure":
@@ -357,9 +373,8 @@ def _0x20(d, res_map, tz, is_st=False):
                     it["belt"] = nf["belt"]
 
                 nrem = (nf.get("remarks") or "Normal").strip()
-                orem = (it.get("remarks") or "").strip().upper()
 
-                # 2. GHI NHẬN LỊCH SỬ CHUYỂN TRẠNG THÁI STATUS CHUYẾN ĐI KÈM MỐC THỜI GIAN
+                # GHI NHẬN LỊCH SỬ CHUYỂN TRẠNG THÁI STATUS
                 if sd == "Departure" and nrem != "Normal":
                     _track_hist_with_time(it, nf, "remarks", "h_status", ["Normal", ""], now_hm)
 
@@ -398,7 +413,8 @@ def _0x20(d, res_map, tz, is_st=False):
                 if sd == "Arrival":
                     _track_hist_with_time(old_it, f, "belt", "h_belt", ["--", ""], now_hm)
 
-            if is_fut and d != (n_vn + timedelta(days=1)).strftime("%Y-%m-%d"):
+            # SỬA DỨT ĐIỂM: Giữ nguyên trạng thái thực tế của các chuyến (+1) trước 03:30 sáng của ngày mai!
+            if is_fut and not (d == (n_vn + timedelta(days=1)).strftime("%Y-%m-%d") and sch < "03:30"):
                 f["remarks"] = _0x19(f.get("remarks"), sd)
             else:
                 cr = (f.get("remarks") or "Normal").strip()
@@ -426,6 +442,7 @@ def _0x21(n_vn):
 def _0x22(t_dates, n_vn):
     print(f"[SYS-CORE] Telemetry vectors scan initiated at {n_vn.strftime('%H:%M:%S')}")
     t_str = n_vn.strftime("%Y-%m-%d")
+    tm_str = (n_vn + timedelta(days=1)).strftime("%Y-%m-%d")
     ab_map = _0x12()
     f_cache = {}
     if ab_map:
@@ -460,8 +477,11 @@ def _0x22(t_dates, n_vn):
             if rm_cnt > 0:
                 eref.set(cl_e)
 
+            # SỬA DỨT ĐIỂM: TUYỆT ĐỐI KHÔNG RESET CÁC CHUYẾN (+1) TRƯỚC 03:30 SÁNG CỦA NGÀY MAI VỀ CHECK-IN OPEN!
             fx = False
             for f in fl_list:
+                if d == tm_str and (f.get("scheduled") or "") < "03:30":
+                    continue
                 or_ = f.get("remarks", "Normal")
                 nr_ = _0x19(or_, f.get("direction", "Arrival"))
                 if nr_ != or_:
@@ -538,7 +558,6 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
             await page.wait_for_selector(s_o, state="attached", timeout=25000)
             await asyncio.sleep(0.6)
 
-            # Đổi ngày trên VIAGS và kích hoạt PostBack chuẩn
             await page.evaluate(f"""(td) => {{
                 const inp = document.querySelector('{s_d}, [name$="datetimepicker1"]');
                 if (inp && inp.value !== td) {{
@@ -554,7 +573,6 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
             if sec["t"] != "D":
                 await _0x23(page, s_t, sec["t"])
 
-            # Đồng bộ lại hướng chuyến bay nếu chưa khớp
             for _ in range(2):
                 header_text = await page.evaluate("""() => {
                     const ths = Array.from(document.querySelectorAll('.c-table1 table thead tr th'));
@@ -569,7 +587,6 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
 
             lc = 0
             while True:
-                # Với ngày mai: Dừng ngay khi đã tải các chuyến 00:00 - 03:30 sáng
                 if is_st and c_date == tm_str:
                     last_t = await page.evaluate("""() => {
                         const table = document.querySelector('.c-table1 table');
@@ -603,7 +620,6 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                 else:
                     break
 
-            # Trích xuất dữ liệu chuẩn xác chỉ từ bảng chuyến bay trong .c-table1
             tdata = await page.evaluate("""() => {
                 const table = document.querySelector('.c-table1 table');
                 if (!table) return { headers: [], rows: [] };
@@ -648,7 +664,6 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
 
                     instant_live_push[fno] = rm
 
-                    # Gom bộ 3 tức thì: { STATUS, ETD/ETA, GATE/BELT }
                     delta_payload = { "rem": rm, "est": est_t }
                     if sec["dt"] == "Departure" and gt != "--":
                         delta_payload["gate"] = gt
@@ -672,7 +687,6 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                         "airport": "SGN"
                     })
 
-            # Bắn tức thì lên Firebase ngay khi đọc xong bảng
             if instant_live_push:
                 try:
                     db.reference(f"{_CFG['b_ls']}/{c_date}").update(instant_live_push)
@@ -751,7 +765,6 @@ async def _main():
             {"s": "INT", "t": "A", "ft": "International", "dt": "Arrival"}
         ]
 
-        # QUÉT SONG SONG CÁC BẢNG VIAGS
         async with async_playwright() as p:
             br = await p.chromium.launch(headless=True)
             for cd in s_dates:
@@ -762,7 +775,6 @@ async def _main():
                     _0x20(cd, rmap, tz, is_st=is_st)
             await br.close()
 
-        # QUÉT FR24 LIVE ĐA LUỒNG
         _0x22(s_dates + [tm_str], datetime.now(tz))
 
         if mode == "scheduled_auto":
