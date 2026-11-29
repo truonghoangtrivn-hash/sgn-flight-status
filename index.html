@@ -134,7 +134,7 @@
     </div>
   </main>
 
-  <!-- KHUNG POP-UP NHỎ XEM LỊCH SỬ THAY ĐỔI KÈM MỐC THỜI GIAN (TIMELINE CARDS) -->
+  <!-- KHUNG POP-UP NHỎ XEM LỊCH SỬ THAY ĐỔI KÈM MỐC THỜI GIAN -->
   <div id="historyModal" onclick="if(event.target === this) closeHistoryModal()" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3">
     <div class="bg-white rounded-xl shadow-2xl border-2 border-vna-gold max-w-md w-full overflow-hidden transition-transform transform">
       <div class="bg-vna-dark text-white px-3.5 py-2.5 flex items-center justify-between border-b border-vna-gold/40">
@@ -170,7 +170,6 @@
       if (m) m.classList.add('hidden');
     };
 
-    // HIỂN THỊ POP-UP VỚI MỐC THỜI GIAN SẮC NÉT
     window.openHistoryModal = (flightNo, fieldTitle, rawChain) => {
       let chainList = [];
       if (Array.isArray(rawChain)) {
@@ -543,6 +542,7 @@
       return '--';
     }
 
+    // SỬA DỨT ĐIỂM: KHÔNG BAO GIỜ RESET BOARDING/DEPARTED CỦA CHUYẾN (+1) VỀ CHECK-IN OPEN!
     function getPriorityStatus(flightObj) {
       const fNo = (flightObj.flight_no || '').replace(/\s+/g, '').toUpperCase();
       const fDir = flightObj.direction || 'Departure';
@@ -562,7 +562,11 @@
 
       const nowObj = new Date();
       const currentTodayStr = nowObj.getFullYear() + '-' + String(nowObj.getMonth() + 1).padStart(2, '0') + '-' + String(nowObj.getDate()).padStart(2, '0');
-      if (flightObj.date > currentTodayStr) {
+      
+      // Nếu là chuyến rạng sáng (+1) trước 03:30 của ngày tiếp theo: ĐÂY LÀ CHUYẾN ĐANG BAY THẬT, GIỮ NGUYÊN 100%!
+      const isNextDayEarly = (flightObj.date === nextDateStr && (flightObj.scheduled || '') < '03:30');
+      
+      if (flightObj.date > currentTodayStr && !isNextDayEarly) {
         const up = statusVal.toUpperCase();
         if (up.includes('DEPARTED') || up.includes('LANDED') || up.includes('ARRIVED') || up.includes('ARRIVAL') || up.includes('BOARDING') || up.includes('APPROACH') || up.includes('LANDING')) {
           return (fDir === 'Departure') ? 'Check-in open' : 'Normal';
@@ -617,7 +621,6 @@
         badgeStyle = "bg-sky-100 text-sky-900 border-sky-400 font-bold animate-pulse";
       }
 
-      // NẾU CÓ LỊCH SỬ CHUYỂN TRẠNG THÁI STATUS (CHUYẾN ĐI), HIỆN ICON (i) VÀ BẤM VÀO ĐƯỢC
       let histArr = [];
       if (Array.isArray(statusHist)) histArr = statusHist;
       else if (typeof statusHist === 'object' && statusHist !== null) histArr = Object.values(statusHist);
@@ -810,13 +813,13 @@
         const estColorClass = (priorityEst && priorityEst !== f.scheduled) ? 'text-amber-600 font-bold font-mono' : 'text-slate-600 font-semibold font-mono';
         const estHtml = _renderValueWithHistory(priorityEst, fNo, estTitle, f.h_est, `${estColorClass} whitespace-nowrap`);
 
-        // 3. GATE (Chuyến đi)
+        // 3. GATE
         const priorityGate = getPriorityGate(f);
         const gateHtml = (currentDirection === 'Departure')
           ? _renderValueWithHistory(priorityGate, fNo, 'GATE', f.h_gate, 'px-1.5 py-0.5 bg-slate-100 font-bold font-mono text-[10px] sm:text-xs rounded border border-slate-300')
           : '';
 
-        // 4. BELT (Chuyến đến)
+        // 4. BELT
         const priorityBelt = getPriorityBelt(f);
         const beltHtml = (currentDirection === 'Arrival')
           ? _renderValueWithHistory(priorityBelt, fNo, 'BELT', f.h_belt, 'px-1.5 py-0.5 bg-slate-100 font-bold font-mono text-[10px] sm:text-xs rounded border border-slate-300')
@@ -829,7 +832,7 @@
           ? `<div class="inline-flex items-center justify-center"><span class="font-mono font-bold text-sky-800 bg-sky-100 px-1.5 py-0.5 rounded text-[10px] sm:text-xs border border-sky-300">${liveEtaVal}</span>${liveDiffBadge}</div>`
           : `<span class="font-mono text-slate-400 text-[10px] sm:text-xs">--:--</span>`;
 
-        // 6. STATUS (TÍCH HỢP LỊCH SỬ CHUYỂN TRẠNG THÁI CHO CHUYẾN ĐI)
+        // 6. STATUS (LỊCH SỬ CHUYỂN TRẠNG THÁI)
         const statusBadgeHtml = formatVnaStatusBadge(finalStatus, fNo, f.direction, f.h_status);
 
         if (currentDirection === 'Departure') {
