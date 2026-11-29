@@ -109,7 +109,7 @@
     </div>
   </header>
 
-  <!-- Main Container (Khung hiển thị rộng rãi, tăng chiều cao xem bảng) -->
+  <!-- Main Container -->
   <main class="max-w-7xl mx-auto px-1 sm:px-4 py-1.5 sm:py-2.5">
     <div class="flex items-center justify-between mb-1.5 px-1 font-mono text-[10px] sm:text-xs">
       <div class="text-slate-600 font-semibold">
@@ -120,7 +120,6 @@
       </div>
     </div>
 
-    <!-- Tăng tối đa chiều cao bảng chuyến bay vì đã bỏ thanh lọc thứ 2 -->
     <div class="bg-white rounded-lg sm:rounded-2xl shadow-sm border border-slate-300 overflow-hidden">
       <div class="overflow-x-auto overflow-y-auto max-h-[calc(100vh-110px)] sm:max-h-[calc(100vh-125px)] custom-table-scroll">
         <table class="w-full text-left border-collapse">
@@ -376,6 +375,7 @@
     let _u1 = null, _u2 = null, _d1 = [], _d2 = [];
     let _u3 = null, _u4 = null, _m1 = {}, _m2 = {};
     let _u5 = null, _u6 = null, _s1 = {}, _s2 = {};
+    let _u7 = null, _u8 = null, _delta1 = {}, _delta2 = {};
 
     let sysLockState = { running: false, started_ms: 0, finished_ms: 0, updated_ms: 0 };
     let localTriggerCooldownUntil = 0;
@@ -393,7 +393,6 @@
     datePicker.value = rememberedDate;
     searchInput.value = rememberedSearch;
 
-    // NÂNG CẤP NÚT BẤM HEADER: SẮC NÉT TRÊN NỀN TỐI VNA
     function updateButtonUI() {
       document.querySelectorAll('.type-btn').forEach(b => {
         b.className = 'type-btn flex-1 py-1 flex items-center justify-center text-xs font-bold rounded-md transition text-slate-300 hover:text-white cursor-pointer font-mono';
@@ -422,6 +421,7 @@
     function listenToFlights(chosenDate) {
       if (selectedDate !== chosenDate) {
         _m1 = {}; _m2 = {}; _s1 = {}; _s2 = {}; _d1 = []; _d2 = [];
+        _delta1 = {}; _delta2 = {};
         needsInitialCenter = true;
       }
       selectedDate = chosenDate;
@@ -430,6 +430,7 @@
       if (_u1) _u1(); if (_u2) _u2();
       if (_u3) _u3(); if (_u4) _u4();
       if (_u5) _u5(); if (_u6) _u6();
+      if (_u7) _u7(); if (_u8) _u8();
 
       document.getElementById('loadingStatus').classList.remove('hidden');
 
@@ -462,6 +463,17 @@
 
       _u6 = onValue(ref(_db, `${_0xcfg.n3}/${nextDateStr}`), (st2) => {
         _s2 = st2.val() || {};
+        renderFlights(false);
+      }, () => {});
+
+      // LẮNG NGHE ĐỒNG BỘ SIÊU TỐC CẢ STATUS, ETD/ETA, GATE/BELT TỪ NHÁNH LIVE_DELTAS
+      _u7 = onValue(ref(_db, `live_deltas/${selectedDate}`), (dl1) => {
+        _delta1 = dl1.val() || {};
+        renderFlights(false);
+      }, () => {});
+
+      _u8 = onValue(ref(_db, `live_deltas/${nextDateStr}`), (dl2) => {
+        _delta2 = dl2.val() || {};
         renderFlights(false);
       }, () => {});
     }
@@ -503,11 +515,20 @@
       return '--';
     }
 
+    // CÁC HÀM LẤY GIÁ TRỊ ƯU TIÊN SIÊU TỐC TỪ LIVE_DELTAS VÀ LIVE_STATUSES
     function getPriorityStatus(flightObj) {
       const fNo = (flightObj.flight_no || '').replace(/\s+/g, '').toUpperCase();
       const fDir = flightObj.direction || 'Departure';
-      const mapToUse = (flightObj.date === selectedDate) ? _s1 : _s2;
-      const liveCandidate = (mapToUse && mapToUse[fNo]) ? mapToUse[fNo] : null;
+      const deltaMap = (flightObj.date === selectedDate) ? _delta1 : _delta2;
+      const statusMap = (flightObj.date === selectedDate) ? _s1 : _s2;
+
+      let liveCandidate = null;
+      if (deltaMap && deltaMap[fNo] && deltaMap[fNo].rem) {
+        liveCandidate = deltaMap[fNo].rem;
+      } else if (statusMap && statusMap[fNo]) {
+        liveCandidate = statusMap[fNo];
+      }
+
       let statusVal = (liveCandidate && _isValidDirStatus(liveCandidate, fDir))
         ? liveCandidate
         : (flightObj.remarks || 'Normal');
@@ -521,6 +542,33 @@
         }
       }
       return statusVal;
+    }
+
+    function getPriorityEstimated(flightObj) {
+      const fNo = (flightObj.flight_no || '').replace(/\s+/g, '').toUpperCase();
+      const deltaMap = (flightObj.date === selectedDate) ? _delta1 : _delta2;
+      if (deltaMap && deltaMap[fNo] && deltaMap[fNo].est && deltaMap[fNo].est !== '--:--') {
+        return deltaMap[fNo].est;
+      }
+      return flightObj.estimated || flightObj.scheduled || '--:--';
+    }
+
+    function getPriorityGate(flightObj) {
+      const fNo = (flightObj.flight_no || '').replace(/\s+/g, '').toUpperCase();
+      const deltaMap = (flightObj.date === selectedDate) ? _delta1 : _delta2;
+      if (deltaMap && deltaMap[fNo] && deltaMap[fNo].gate && deltaMap[fNo].gate !== '--') {
+        return deltaMap[fNo].gate;
+      }
+      return flightObj.gate || '--';
+    }
+
+    function getPriorityBelt(flightObj) {
+      const fNo = (flightObj.flight_no || '').replace(/\s+/g, '').toUpperCase();
+      const deltaMap = (flightObj.date === selectedDate) ? _delta1 : _delta2;
+      if (deltaMap && deltaMap[fNo] && deltaMap[fNo].belt && deltaMap[fNo].belt !== '--') {
+        return deltaMap[fNo].belt;
+      }
+      return flightObj.belt || '--';
     }
 
     function formatVnaStatusBadge(statusText) {
@@ -713,23 +761,26 @@
         const schedTitle = (currentDirection === 'Departure') ? 'STD' : 'STA';
         const schedHtml = _renderValueWithHistory(f.scheduled || '--:--', fNo, schedTitle, f.h_sched, 'font-mono font-bold text-slate-800 whitespace-nowrap');
 
-        // 2. ETD / ETA
+        // 2. ETD / ETA (ĐỒNG BỘ SIÊU TỐC TỪ LIVE_DELTAS)
+        const priorityEst = getPriorityEstimated(f);
         const estTitle = (currentDirection === 'Departure') ? 'ETD' : 'ETA';
-        const estDiffBadge = _calcDiffBadge(f.scheduled, f.estimated);
-        const estColorClass = (f.estimated && f.estimated !== f.scheduled) ? 'text-amber-600 font-bold font-mono' : 'text-slate-600 font-semibold font-mono';
-        const estHtml = _renderValueWithHistory(f.estimated || '--:--', fNo, estTitle, f.h_est, `${estColorClass} whitespace-nowrap`);
+        const estDiffBadge = _calcDiffBadge(f.scheduled, priorityEst);
+        const estColorClass = (priorityEst && priorityEst !== f.scheduled) ? 'text-amber-600 font-bold font-mono' : 'text-slate-600 font-semibold font-mono';
+        const estHtml = _renderValueWithHistory(priorityEst, fNo, estTitle, f.h_est, `${estColorClass} whitespace-nowrap`);
 
-        // 3. GATE (Chỉ có ở chuyến Đi)
+        // 3. GATE (Chỉ có ở chuyến Đi - ĐỒNG BỘ SIÊU TỐC TỪ LIVE_DELTAS)
+        const priorityGate = getPriorityGate(f);
         const gateHtml = (currentDirection === 'Departure')
-          ? _renderValueWithHistory(f.gate || '--', fNo, 'GATE', f.h_gate, 'px-1.5 py-0.5 bg-slate-100 font-bold font-mono text-[10px] sm:text-xs rounded border border-slate-300')
+          ? _renderValueWithHistory(priorityGate, fNo, 'GATE', f.h_gate, 'px-1.5 py-0.5 bg-slate-100 font-bold font-mono text-[10px] sm:text-xs rounded border border-slate-300')
           : '';
 
-        // 4. BELT (Chỉ có ở chuyến Đến)
+        // 4. BELT (Chỉ có ở chuyến Đến - ĐỒNG BỘ SIÊU TỐC TỪ LIVE_DELTAS)
+        const priorityBelt = getPriorityBelt(f);
         const beltHtml = (currentDirection === 'Arrival')
-          ? _renderValueWithHistory(f.belt || '--', fNo, 'BELT', f.h_belt, 'px-1.5 py-0.5 bg-slate-100 font-bold font-mono text-[10px] sm:text-xs rounded border border-slate-300')
+          ? _renderValueWithHistory(priorityBelt, fNo, 'BELT', f.h_belt, 'px-1.5 py-0.5 bg-slate-100 font-bold font-mono text-[10px] sm:text-xs rounded border border-slate-300')
           : '';
 
-        // 5. CỘT LIVE
+        // 5. CỘT LIVE (Không bao giờ lưu lịch sử)
         const liveEtaVal = _getLiveEta(f);
         const liveDiffBadge = (liveEtaVal !== '--') ? _calcDiffBadge(f.scheduled, liveEtaVal) : '';
         const liveEtaCell = (liveEtaVal !== '--')
