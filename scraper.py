@@ -50,7 +50,7 @@ def _is_valid_dir_remark(rem, s_dir):
             if k in ru: return False
     return True
 
-# HÀM THEO DÕI & NỐI TIẾP LỊCH SỬ THAY ĐỔI (STD/STA, ETD/ETA, GATE, BELT)
+# HÀM THEO DÕI VÀ LƯU LỊCH SỬ THAY ĐỔI
 def _track_hist(old_item, new_item, field_name, hist_key, empty_vals):
     old_val = (old_item.get(field_name) or "").strip()
     new_val = (new_item.get(field_name) or "").strip()
@@ -353,7 +353,7 @@ def _0x20(d, res_map, tz, is_st=False):
             if k in flook:
                 nf = flook[k]
 
-                # GHI NHẬN LỊCH SỬ THAY ĐỔI
+                # GHI NHẬN LỊCH SỬ THAY ĐỔI STD/STA, ETD/ETA, GATE, BELT
                 _track_hist(it, nf, "scheduled", "h_sched", ["--:--", "--", ""])
                 _track_hist(it, nf, "estimated", "h_est", ["--:--", "--", ""])
                 if sd == "Departure":
@@ -435,7 +435,7 @@ def _0x20(d, res_map, tz, is_st=False):
 
 def _0x21(n_vn):
     cut = (n_vn - timedelta(days=7)).strftime("%Y-%m-%d")
-    for br in [_CFG["b_ds"], _CFG["b_eta"], _CFG["b_ls"]]:
+    for br in [_CFG["b_ds"], _CFG["b_eta"], _CFG["b_ls"], "live_deltas"]:
         try:
             ak = db.reference(br).get(shallow=True)
             if isinstance(ak, dict):
@@ -540,9 +540,9 @@ async def _0x23(page, sel, val):
     try:
         async with page.expect_response(lambda r: "flight-schedules" in r.url and r.request.method == "POST", timeout=15000):
             await page.select_option(sel, value=val)
-        await asyncio.sleep(1.5)
+        await asyncio.sleep(1.2)
     except Exception:
-        await asyncio.sleep(1.8)
+        await asyncio.sleep(1.5)
 
 async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
     s_o, s_s, s_t, s_d = _CFG["s_orig"], _CFG["s_stn"], _CFG["s_trp"], _CFG["s_dt"]
@@ -613,6 +613,7 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
             rows = tdata.get("rows", [])
             s_fl = []
             instant_live_push = {}
+            instant_deltas_push = {}
 
             for tds in rows:
                 if not tds or len(tds) < 5: continue
@@ -653,6 +654,14 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                                 except Exception:
                                     pass
                         instant_live_push[fno] = rm
+
+                        # GOM BỘ 3 TỨC THÌ { STATUS, ETD/ETA, GATE/BELT }
+                        delta_payload = { "rem": rm, "est": est_t }
+                        if sec["dt"] == "Departure" and gt != "--":
+                            delta_payload["gate"] = gt
+                        elif sec["dt"] == "Arrival" and bt != "--":
+                            delta_payload["belt"] = bt
+                        instant_deltas_push[fno] = delta_payload
                     else:
                         rm = _0x19(rm, sec["dt"])
 
@@ -672,11 +681,18 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                         "airport": "SGN"
                     })
 
-            if is_st and instant_live_push and c_date <= t_str:
-                try:
-                    db.reference(f"{_CFG['b_ls']}/{c_date}").update(instant_live_push)
-                except Exception:
-                    pass
+            # BẮN TỨC THÌ ĐỒNG THỜI CẢ STATUS, ETD/ETA, GATE/BELT NGAY KHI SECTION VỪA QUÉT XONG
+            if c_date <= t_str:
+                if instant_live_push:
+                    try:
+                        db.reference(f"{_CFG['b_ls']}/{c_date}").update(instant_live_push)
+                    except Exception:
+                        pass
+                if instant_deltas_push:
+                    try:
+                        db.reference(f"live_deltas/{c_date}").update(instant_deltas_push)
+                    except Exception:
+                        pass
 
             print(f"[SYS-CORE] Node [{c_date} | {sec['ft']}-{sec['dt']}]: {len(s_fl)} flights (loads: {lc}).")
             await ctx.close()
