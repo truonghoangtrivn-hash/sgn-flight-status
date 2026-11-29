@@ -65,7 +65,7 @@ def _0x11(e_s, s_s):
         d = (eh * 60 + em) - (sh * 60 + sm)
         if d < -720: d += 1440
         elif d > 720: d -= 1440
-        return d >= -45
+        return d >= -60
     except Exception:
         return True
 
@@ -75,7 +75,7 @@ def _0x12():
     for u in [_CFG["feed_a"], _CFG["feed_b"]]:
         try:
             req = urllib.request.Request(u, headers=hdr)
-            with urllib.request.urlopen(req, timeout=8) as r:
+            with urllib.request.urlopen(req, timeout=10) as r:
                 if r.status == 200:
                     data = json.loads(r.read().decode("utf-8"))
                     for fid, inf in data.items():
@@ -83,9 +83,10 @@ def _0x12():
                         dst = str(inf[12] or "").upper().strip()
                         gnd = inf[14]
                         alt = inf[4] if isinstance(inf[4], (int, float)) else 0
-                        if gnd == 1 or alt <= 0 or dst != "SGN": continue
+                        if gnd == 1 and alt <= 0: continue
+                        if dst and dst != "SGN": continue
                         ia = str(inf[13] or "").upper().replace(" ", "").strip()
-                        cs = str(inf[16] or "").upper().replace(" ", "").strip()
+                        cs = str(inf[16] or "").upper().replace(" ", "").strip() if len(inf) > 16 else ""
                         vn = ia if ia.startswith("VN") else (cs.replace("HVN", "VN", 1) if cs.startswith("HVN") else "")
                         if vn: m[vn] = fid
         except Exception:
@@ -99,7 +100,7 @@ def _0x13(fno):
     for q in [c, cs]:
         try:
             req = urllib.request.Request(_CFG["srch"] + q, headers=hdr)
-            with urllib.request.urlopen(req, timeout=5) as r:
+            with urllib.request.urlopen(req, timeout=6) as r:
                 if r.status == 200:
                     data = json.loads(r.read().decode("utf-8"))
                     for it in data.get("results", []):
@@ -109,7 +110,7 @@ def _0x13(fno):
                             fc = (dt.get("flight") or "").upper().replace(" ", "").strip()
                             csc = (dt.get("callsign") or "").upper().replace(" ", "").strip()
                             lb = (it.get("label") or "").upper().replace(" ", "").strip()
-                            if sto == "SGN" and (fc == c or csc == cs or c in lb or cs in lb):
+                            if (not sto or sto == "SGN") and (fc == c or csc == cs or c in lb or cs in lb):
                                 return it.get("id")
         except Exception:
             pass
@@ -120,26 +121,23 @@ def _0x14(fid):
     hdr = {"User-Agent": _CFG["ua"], "Accept": "application/json", "Origin": _CFG["orig"], "Referer": _CFG["ref"]}
     try:
         req = urllib.request.Request(_CFG["clk"] + str(fid), headers=hdr)
-        with urllib.request.urlopen(req, timeout=6) as r:
+        with urllib.request.urlopen(req, timeout=8) as r:
             if r.status == 200:
                 data = json.loads(r.read().decode("utf-8"))
                 dst = (data.get("airport", {}).get("destination", {}).get("code", {}).get("iata") or "").upper()
                 if dst != "SGN": return "--", None
                 st = data.get("status", {})
-                lv = bool(st.get("live", False))
                 rt = (st.get("text") or "").strip()
                 ru = rt.upper()
                 ti = data.get("time", {})
-                rdep = ti.get("real", {}).get("departure")
                 rarr = ti.get("real", {}).get("arrival")
                 earr = ti.get("estimated", {}).get("arrival")
                 sarr = ti.get("scheduled", {}).get("arrival")
                 if rarr is not None or "LANDED" in ru or "ARRIVED" in ru: return "--", None
-                if not lv and rdep is None: return "--", None
                 adt = datetime.fromtimestamp(sarr or earr, tz) if (sarr or earr) else None
                 if earr:
                     return datetime.fromtimestamp(earr, tz).strftime("%H:%M"), adt
-                if "ESTIMATED ARRIVAL" in ru and adt is not None:
+                if "ESTIMATED ARRIVAL" in ru:
                     ma = re.search(r"estimated\s+arrival\s*[:\s•]*(\d{1,2}:\d{2}\s*(?:AM|PM)?)", rt, re.I)
                     if ma:
                         ts = ma.group(1).strip()
@@ -157,7 +155,7 @@ def _0x15(fno):
     for q in [c, cs]:
         try:
             req = urllib.request.Request(_CFG["lst"] + q, headers=hdr)
-            with urllib.request.urlopen(req, timeout=5) as r:
+            with urllib.request.urlopen(req, timeout=6) as r:
                 if r.status == 200:
                     data = json.loads(r.read().decode("utf-8"))
                     for it in data.get("result", {}).get("response", {}).get("data", []):
@@ -173,9 +171,8 @@ def _0x15(fno):
                         earr = ti.get("estimated", {}).get("arrival")
                         sarr = ti.get("scheduled", {}).get("arrival")
                         if rarr is not None or "LANDED" in ru or "ARRIVED" in ru: continue
-                        if not (lv or (rdep is not None and rarr is None)): continue
+                        if not (lv or (rdep is not None and rarr is None) or "ESTIMATED ARRIVAL" in ru): continue
                         adt = datetime.fromtimestamp(sarr or earr, tz) if (sarr or earr) else None
-                        if adt is None: continue
                         if earr:
                             return datetime.fromtimestamp(earr, tz).strftime("%H:%M"), adt
                         if "ESTIMATED ARRIVAL" in ru:
@@ -206,8 +203,8 @@ def _0x16(f, n_vn):
                 pass
     if not cands: return False, None
     lm = max(cands)
-    mh = 3.5 if ft == "DOMESTIC" else 14.0
-    return ((n_vn - timedelta(hours=6)) <= lm <= (n_vn + timedelta(hours=mh))), lm
+    mh = 4.0 if ft == "DOMESTIC" else 15.0
+    return ((n_vn - timedelta(hours=5)) <= lm <= (n_vn + timedelta(hours=mh))), lm
 
 def _0x17(d):
     data = db.reference(f"{_CFG['b_ds']}/{d}").get()
@@ -345,12 +342,13 @@ def _0x22(t_dates, n_vn):
     print(f"[SYS-CORE] Telemetry vectors scan initiated at {n_vn.strftime('%H:%M:%S')}")
     t_str = n_vn.strftime("%Y-%m-%d")
     ab_map = _0x12()
+    print(f"[SYS-CORE] Airborne radar detected {len(ab_map)} active units: {list(ab_map.keys())}")
     f_cache = {}
     for fn, fid in ab_map.items():
         ev, adt = _0x14(fid)
         if ev and ev != "--":
             f_cache[fn] = (ev, adt)
-        time.sleep(0.08)
+        time.sleep(0.12)
 
     for d in t_dates:
         fl_list = _0x17(d)
@@ -359,7 +357,6 @@ def _0x22(t_dates, n_vn):
         ex_e = eref.get()
         if not isinstance(ex_e, dict): ex_e = {}
 
-        # Chỉ dọn giờ LIVE ảo ở các ngày TƯƠNG LAI (d > t_str), tuyệt đối KHÔNG xóa lịch sử giờ LIVE của ngày hôm nay và hôm qua!
         if d > t_str:
             cl_e = dict(ex_e)
             rm_cnt = 0
@@ -384,6 +381,7 @@ def _0x22(t_dates, n_vn):
                 db.reference(f"{_CFG['b_ds']}/{d}/flights").set(fl_list)
 
         up_c = 0
+        batch_etas = {}
         for f in fl_list:
             if f.get("direction") == "Arrival":
                 fn = (f.get("flight_no") or "").replace(" ", "").upper()
@@ -396,21 +394,30 @@ def _0x22(t_dates, n_vn):
                 ev, l_adt = "--", None
                 if fn in f_cache:
                     ev, l_adt = f_cache[fn]
-                if ev == "--":
+
+                # Chỉ quét sâu Tầng 1B & Tầng 3 cho các chuyến trong khung giờ chuẩn bị đáp (-2h đến +3.5h đối với Quốc nội, +8h Quốc tế)
+                diff_h = (f_dt - n_vn).total_seconds() / 3600.0
+                max_deep_h = 3.2 if (f.get("flight_type") or "Domestic").upper() == "DOMESTIC" else 9.0
+
+                if ev == "--" and (-2.5 <= diff_h <= max_deep_h):
                     lfid = _0x13(fn)
                     if lfid:
                         ev, l_adt = _0x14(lfid)
-                    time.sleep(0.08)
-                if ev == "--":
+                    time.sleep(0.15)
+
+                if ev == "--" and (-2.5 <= diff_h <= max_deep_h):
                     ev, l_adt = _0x15(fn)
-                    time.sleep(0.08)
+                    time.sleep(0.15)
 
                 if ev and ev != "--" and _0x11(ev, sta):
                     if d > t_str and l_adt is None: continue
-                    if l_adt is not None and abs((l_adt - f_dt).total_seconds()) > 6 * 3600: continue
-                    eref.update({fn: ev})
+                    if l_adt is not None and abs((l_adt - f_dt).total_seconds()) > 8 * 3600: continue
+                    batch_etas[fn] = ev
                     up_c += 1
-        print(f"[SYS-CORE] Vector node [{d}] synced: {up_c} active.")
+
+        if batch_etas:
+            eref.update(batch_etas)
+        print(f"[SYS-CORE] Vector node [{d}] synced: {up_c} active ({list(batch_etas.keys())}).")
 
 async def _0x23(page, sel, val):
     await page.wait_for_selector(sel, state="attached", timeout=20000)
