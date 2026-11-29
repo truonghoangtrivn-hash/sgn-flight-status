@@ -1,4 +1,5 @@
 import asyncio, base64, zlib, json, os, re, time, urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 import pytz
 from playwright.async_api import async_playwright
@@ -48,6 +49,23 @@ def _is_valid_dir_remark(rem, s_dir):
         for k in _ARR_ONLY_KW:
             if k in ru: return False
     return True
+
+# Kiểm tra chuyến bay có nằm trong cửa sổ ưu tiên +/- 60 phút (mở rộng biên an toàn +/- 90 phút cho chuyến delay) so với hiện tại
+def _is_in_priority_window(c_date, sched_str, est_str, n_vn, tz):
+    now_mins = n_vn.hour * 60 + n_vn.minute
+    for t_s in [sched_str, est_str]:
+        if t_s and re.match(r"^\d{2}:\d{2}$", t_s):
+            try:
+                h, m = map(int, t_s.split(":"))
+                f_mins = h * 60 + m
+                diff = abs(f_mins - now_mins)
+                if diff > 720:
+                    diff = 1440 - diff
+                if diff <= 90:
+                    return True
+            except Exception:
+                pass
+    return False
 
 def _0x10():
     sa = os.environ.get("FIREBASE_SERVICE_ACCOUNT")
@@ -185,6 +203,15 @@ def _0x15(fno):
             pass
     return "--", None
 
+def _probe_single_flight(fn):
+    lfid = _0x13(fn)
+    if lfid:
+        ev, l_adt = _0x14(lfid)
+        if ev and ev != "--":
+            return fn, ev, l_adt
+    ev, l_adt = _0x15(fn)
+    return fn, ev, l_adt
+
 def _0x16(f, n_vn):
     tz = pytz.timezone("Asia/Ho_Chi_Minh")
     fd = f.get("date", "")
@@ -261,7 +288,8 @@ def _0x20(d, res_map, tz, is_st=False):
                 rm = f.get("remarks", "Normal")
                 if fn and _is_valid_dir_remark(rm, sd):
                     flook[(sd, st, fn)] = f
-                    if rm != "Normal" or fn not in ls_map:
+                    in_win = _is_in_priority_window(d, f.get("scheduled"), f.get("estimated"), n_vn, tz)
+                    if in_win or rm != "Normal" or fn not in ls_map:
                         st_up[fn] = rm
 
         cnt = 0
@@ -277,10 +305,16 @@ def _0x20(d, res_map, tz, is_st=False):
                     it["gate"] = nf["gate"]
                 if sd == "Arrival" and nf.get("belt") and nf.get("belt") != "--":
                     it["belt"] = nf["belt"]
-                orem = (it.get("remarks") or "").strip().upper()
+
                 nrem = (nf.get("remarks") or "Normal").strip()
-                if sd == "Departure" and "DEPARTED" in orem and "DEPARTED" not in nrem.upper(): continue
-                if sd == "Arrival" and "LANDED" in orem and "LANDED" not in nrem.upper(): continue
+                in_win = _is_in_priority_window(d, it.get("scheduled"), it.get("estimated"), n_vn, tz)
+                orem = (it.get("remarks") or "").strip().upper()
+
+                # Trong khung giờ +/- 60 phút: Cập nhật thẳng 100% Remarks mới nhất từ VIAGS
+                if not in_win:
+                    if sd == "Departure" and "DEPARTED" in orem and "DEPARTED" not in nrem.upper(): continue
+                    if sd == "Arrival" and "LANDED" in orem and "LANDED" not in nrem.upper(): continue
+
                 if _is_valid_dir_remark(nrem, sd):
                     it["remarks"] = nrem
                     cnt += 1
@@ -288,7 +322,7 @@ def _0x20(d, res_map, tz, is_st=False):
         ref.set({"date": d, "flights": ex_l, "updated_at": n_vn.strftime("%Y-%m-%d %H:%M:%S")})
         if st_up and not is_fut:
             ls_ref.update(st_up)
-        print(f"[SYS-CORE] Delta sync [{d}]: {cnt} records updated (Clean total: {len(ex_l)}).")
+        print(f"[SYS-CORE] Fast status sync [{d}]: {cnt} records updated.")
         return
 
     up_secs = set(res_map.keys())
@@ -306,8 +340,9 @@ def _0x20(d, res_map, tz, is_st=False):
                 f["remarks"] = _0x19(f.get("remarks"), sd)
             else:
                 cr = (f.get("remarks") or "Normal").strip()
+                in_win = _is_in_priority_window(d, sch, f.get("estimated"), n_vn, tz)
                 pst = ls_map.get(fn)
-                if pst and _is_valid_dir_remark(pst, sd):
+                if pst and _is_valid_dir_remark(pst, sd) and not in_win:
                     try:
                         fdt = tz.localize(datetime.strptime(f"{d} {sch}", "%Y-%m-%d %H:%M"))
                         if fdt <= n_vn:
@@ -316,7 +351,7 @@ def _0x20(d, res_map, tz, is_st=False):
                     except Exception:
                         pass
                 frem = f.get("remarks", cr)
-                if frem != "Normal" or fn in ls_map:
+                if in_win or frem != "Normal" or fn in ls_map:
                     st_up[fn] = frem
             c_new.append(f)
 
@@ -342,13 +377,18 @@ def _0x22(t_dates, n_vn):
     print(f"[SYS-CORE] Telemetry vectors scan initiated at {n_vn.strftime('%H:%M:%S')}")
     t_str = n_vn.strftime("%Y-%m-%d")
     ab_map = _0x12()
-    print(f"[SYS-CORE] Airborne radar detected {len(ab_map)} active units: {list(ab_map.keys())}")
     f_cache = {}
-    for fn, fid in ab_map.items():
-        ev, adt = _0x14(fid)
-        if ev and ev != "--":
-            f_cache[fn] = (ev, adt)
-        time.sleep(0.12)
+    if ab_map:
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            futs = {ex.submit(_0x14, fid): fn for fn, fid in ab_map.items()}
+            for fut in as_completed(futs):
+                fn = futs[fut]
+                try:
+                    ev, adt = fut.result()
+                    if ev and ev != "--":
+                        f_cache[fn] = (ev, adt)
+                except Exception:
+                    pass
 
     for d in t_dates:
         fl_list = _0x17(d)
@@ -380,8 +420,9 @@ def _0x22(t_dates, n_vn):
             if fx:
                 db.reference(f"{_CFG['b_ds']}/{d}/flights").set(fl_list)
 
-        up_c = 0
         batch_etas = {}
+        to_probe = {}
+
         for f in fl_list:
             if f.get("direction") == "Arrival":
                 fn = (f.get("flight_no") or "").replace(" ", "").upper()
@@ -391,45 +432,55 @@ def _0x22(t_dates, n_vn):
                 el, f_dt = _0x16(f, n_vn)
                 if not el or f_dt is None: continue
 
-                ev, l_adt = "--", None
                 if fn in f_cache:
                     ev, l_adt = f_cache[fn]
+                    if ev and ev != "--" and _0x11(ev, sta):
+                        if d > t_str and l_adt is None: continue
+                        if l_adt is not None and abs((l_adt - f_dt).total_seconds()) > 8 * 3600: continue
+                        batch_etas[fn] = ev
+                else:
+                    diff_h = (f_dt - n_vn).total_seconds() / 3600.0
+                    max_deep_h = 3.5 if (f.get("flight_type") or "Domestic").upper() == "DOMESTIC" else 10.0
+                    if -2.5 <= diff_h <= max_deep_h:
+                        to_probe[fn] = (sta, f_dt)
 
-                # Chỉ quét sâu Tầng 1B & Tầng 3 cho các chuyến trong khung giờ chuẩn bị đáp (-2h đến +3.5h đối với Quốc nội, +8h Quốc tế)
-                diff_h = (f_dt - n_vn).total_seconds() / 3600.0
-                max_deep_h = 3.2 if (f.get("flight_type") or "Domestic").upper() == "DOMESTIC" else 9.0
-
-                if ev == "--" and (-2.5 <= diff_h <= max_deep_h):
-                    lfid = _0x13(fn)
-                    if lfid:
-                        ev, l_adt = _0x14(lfid)
-                    time.sleep(0.15)
-
-                if ev == "--" and (-2.5 <= diff_h <= max_deep_h):
-                    ev, l_adt = _0x15(fn)
-                    time.sleep(0.15)
-
-                if ev and ev != "--" and _0x11(ev, sta):
-                    if d > t_str and l_adt is None: continue
-                    if l_adt is not None and abs((l_adt - f_dt).total_seconds()) > 8 * 3600: continue
-                    batch_etas[fn] = ev
-                    up_c += 1
+        if to_probe:
+            with ThreadPoolExecutor(max_workers=5) as ex:
+                futs = {ex.submit(_probe_single_flight, fn): fn for fn in to_probe.keys()}
+                for fut in as_completed(futs):
+                    fn = futs[fut]
+                    sta, f_dt = to_probe[fn]
+                    try:
+                        _, ev, l_adt = fut.result()
+                        if ev and ev != "--" and _0x11(ev, sta):
+                            if d > t_str and l_adt is None: continue
+                            if l_adt is not None and abs((l_adt - f_dt).total_seconds()) > 8 * 3600: continue
+                            batch_etas[fn] = ev
+                    except Exception:
+                        pass
 
         if batch_etas:
             eref.update(batch_etas)
-        print(f"[SYS-CORE] Vector node [{d}] synced: {up_c} active ({list(batch_etas.keys())}).")
+        print(f"[SYS-CORE] Vector node [{d}] synced: {len(batch_etas)} active.")
 
 async def _0x23(page, sel, val):
     await page.wait_for_selector(sel, state="attached", timeout=20000)
     try:
         async with page.expect_response(lambda r: "flight-schedules" in r.url and r.request.method == "POST", timeout=15000):
             await page.select_option(sel, value=val)
-        await asyncio.sleep(0.9)
+        await asyncio.sleep(0.7)
     except Exception:
-        await asyncio.sleep(1.3)
+        await asyncio.sleep(1.0)
 
 async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
     s_o, s_s, s_t, s_d = _CFG["s_orig"], _CFG["s_stn"], _CFG["s_trp"], _CFG["s_dt"]
+
+    # Khi chạy luồng riêng status_only: Dừng bấm Load more ngay khi bảng vượt qua mốc (Giờ hiện tại + 75 phút)
+    stop_hhmm = "23:59"
+    if is_st and c_date == t_str:
+        stop_dt = n_vn + timedelta(minutes=75)
+        if stop_dt.strftime("%Y-%m-%d") == t_str:
+            stop_hhmm = stop_dt.strftime("%H:%M")
 
     for _ in range(2):
         ctx = await browser.new_context(user_agent=_CFG["ua"], viewport={"width": 1440, "height": 900})
@@ -438,13 +489,13 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
         try:
             await page.goto(_CFG["src_url"], wait_until="domcontentloaded", timeout=35000)
             await page.wait_for_selector(s_o, state="attached", timeout=20000)
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(0.35)
 
             await page.evaluate(f"""(td) => {{
                 const inp = document.querySelector('{s_d}, [name$="datetimepicker1"]');
                 if (inp && inp.value !== td) inp.value = td;
             }}""", c_date)
-            await asyncio.sleep(0.15)
+            await asyncio.sleep(0.1)
 
             await _0x23(page, s_o, "SGN")
             if sec["s"] != "DOM": await _0x23(page, s_s, sec["s"])
@@ -471,8 +522,18 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
 
             lc = 0
             while True:
+                if is_st and stop_hhmm != "23:59" and lc >= 1:
+                    last_t = await page.evaluate("""() => {
+                        const rows = document.querySelectorAll('.c-table1 table tbody tr, table tbody tr');
+                        if (!rows || rows.length === 0) return '';
+                        const td = rows[rows.length - 1].querySelector('td');
+                        return td ? td.innerText.trim() : '';
+                    }""")
+                    if re.match(r"^\d{2}:\d{2}$", last_t) and last_t >= stop_hhmm and last_t >= "04:00":
+                        break
+
                 await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-                await asyncio.sleep(0.2)
+                await asyncio.sleep(0.15)
                 btn = page.locator(".c-btn1:not(.hidden):visible, span.c-btn1:not(.hidden):visible")
                 if await btn.count() > 0 and await btn.first.is_visible():
                     lc += 1
@@ -481,7 +542,7 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                         await btn.first.scroll_into_view_if_needed()
                         await btn.first.click(timeout=2500)
                         for _ in range(10):
-                            await asyncio.sleep(0.22)
+                            await asyncio.sleep(0.18)
                             crc = await page.locator(".c-table1 table tbody tr, table tbody tr").count()
                             if crc > prc: break
                     except Exception:
@@ -508,6 +569,7 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
 
             rows = tdata.get("rows", [])
             s_fl = []
+            instant_live_push = {}
 
             for tds in rows:
                 if not tds or len(tds) < 5: continue
@@ -533,24 +595,29 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
 
                     du = sec["dt"].upper()
                     sc = cmap.get("scheduled", "--:--")
+                    est_t = cmap.get("estimated", sc)
+                    in_win = _is_in_priority_window(c_date, sc, est_t, n_vn, tz)
 
                     if c_date <= t_str:
-                        est = cur_ls.get(fno)
-                        if est and _is_valid_dir_remark(est, sec["dt"]):
-                            try:
-                                fdt = tz.localize(datetime.strptime(f"{c_date} {sc}", "%Y-%m-%d %H:%M"))
-                                if fdt <= n_vn:
-                                    if du == "DEPARTURE" and "DEPARTED" in est.upper(): rm = est
-                                    elif du == "ARRIVAL" and "LANDED" in est.upper(): rm = est
-                            except Exception:
-                                pass
+                        if not in_win:
+                            prev_st = cur_ls.get(fno)
+                            if prev_st and _is_valid_dir_remark(prev_st, sec["dt"]):
+                                try:
+                                    fdt = tz.localize(datetime.strptime(f"{c_date} {sc}", "%Y-%m-%d %H:%M"))
+                                    if fdt <= n_vn:
+                                        if du == "DEPARTURE" and "DEPARTED" in prev_st.upper(): rm = prev_st
+                                        elif du == "ARRIVAL" and "LANDED" in prev_st.upper(): rm = prev_st
+                                except Exception:
+                                    pass
+                        if in_win or rm != "Normal":
+                            instant_live_push[fno] = rm
                     else:
                         rm = _0x19(rm, sec["dt"])
 
                     s_fl.append({
                         "date": c_date,
                         "scheduled": sc,
-                        "estimated": cmap.get("estimated", sc),
+                        "estimated": est_t,
                         "destination_or_from": rt,
                         "route": rt,
                         "airline": "Vietnam Airlines",
@@ -562,6 +629,13 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                         "direction": sec["dt"],
                         "airport": "SGN"
                     })
+
+            # BẮN TỨC THÌ (INSTANT PUSH) VÀO LIVE_STATUSES NGAY KHI TAB VỪA ĐỌC XONG REMARKS
+            if is_st and instant_live_push and c_date <= t_str:
+                try:
+                    db.reference(f"{_CFG['b_ls']}/{c_date}").update(instant_live_push)
+                except Exception:
+                    pass
 
             await ctx.close()
             return (sec["dt"], sec["ft"]), s_fl
@@ -580,7 +654,7 @@ async def _main():
     tm_str = (n_vn + timedelta(days=1)).strftime("%Y-%m-%d")
     da_str = (n_vn + timedelta(days=2)).strftime("%Y-%m-%d")
 
-    is_overnight_shift = (n_vn.hour < 5)
+    is_overnight_shift = (n_vn.hour < 4)
     t_dates = [y_str, t_str, tm_str, da_str] if is_overnight_shift else [t_str, tm_str, da_str]
     mode = os.environ.get("SCRAPE_MODE", "scheduled_auto")
 
@@ -591,15 +665,15 @@ async def _main():
     except Exception:
         pass
 
+    # LUỒNG 1: CHUYÊN BIỆT CHO FLIGHTRADAR24
     if mode == "fr24_only":
         _0x22(t_dates, n_vn)
         return
 
+    # LUỒNG 2: CHUYÊN BIỆT 100% CHO REMARKS (+/- 60 PHÚT) -> STATUS (KHÔNG CHẠY FR24 ĐỂ ĐẠT TỐC ĐỘ TỐI ĐA)
     is_st = (mode == "status_only")
     if is_st:
-        active_dates = [y_str, t_str] if is_overnight_shift else [t_str]
-        _0x22(active_dates + [tm_str], n_vn)
-        s_dates = active_dates
+        s_dates = [y_str, t_str] if is_overnight_shift else [t_str]
     elif mode == "today_only":
         active_dates = [y_str, t_str] if is_overnight_shift else [t_str]
         _0x22(active_dates + [tm_str], n_vn)
