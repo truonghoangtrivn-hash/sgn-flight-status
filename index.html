@@ -57,7 +57,7 @@
 </head>
 <body oncontextmenu="return false;" class="bg-slate-100 min-h-screen text-slate-800 font-sans antialiased selection:bg-vna-gold selection:text-vna-dark select-none">
 
-  <!-- THANH HEADER DUY NHẤT: TÍCH HỢP TOÀN BỘ LOGO & CỤM ĐIỀU KHIỂN (GỌN GÀNG, SANG TRỌNG) -->
+  <!-- THANH HEADER DUY NHẤT -->
   <header class="sticky top-0 z-50 bg-vna-dark text-white border-b-2 border-vna-gold px-2.5 py-1.5 sm:px-5 sm:py-2 shadow-md">
     <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
       
@@ -75,10 +75,10 @@
         </div>
       </div>
 
-      <!-- Cột Phải: Toàn bộ Cụm điều khiển (DATE, FIND, DOM/INTL, DEP/ARR nằm sát nhau) -->
+      <!-- Cột Phải: Toàn bộ Cụm điều khiển -->
       <div class="flex items-center space-x-1.5 sm:space-x-2.5 flex-wrap sm:flex-nowrap gap-y-1">
         
-        <!-- Ô 1: DATE (Nền tối viền vàng sang trọng, vừa vặn w-36 sm:w-40) -->
+        <!-- Ô 1: DATE -->
         <div class="flex items-center bg-vna-navy/90 border border-vna-gold/40 hover:border-vna-gold focus-within:border-vna-gold focus-within:ring-1 focus-within:ring-vna-gold/50 rounded-lg px-2 h-7.5 sm:h-8 transition shadow-xs">
           <label for="datePicker" class="text-[10px] sm:text-[11px] font-bold text-yellow-300/90 font-mono flex items-center whitespace-nowrap cursor-pointer mr-1">
             <i class="fa-regular fa-calendar-days text-vna-gold mr-1"></i>DATE:
@@ -86,19 +86,19 @@
           <input type="date" id="datePicker" class="bg-transparent text-xs font-mono font-bold text-white focus:outline-none w-26 sm:w-28 cursor-pointer [color-scheme:dark]">
         </div>
 
-        <!-- Ô 2: SEARCH (Nền tối viền vàng, gọn gàng w-28 sm:w-36) -->
+        <!-- Ô 2: SEARCH -->
         <div class="flex items-center bg-vna-navy/90 border border-vna-gold/40 hover:border-vna-gold focus-within:border-vna-gold focus-within:ring-1 focus-within:ring-vna-gold/50 rounded-lg px-2.5 h-7.5 sm:h-8 transition shadow-xs">
           <i class="fa-solid fa-magnifying-glass text-vna-gold text-xs mr-1.5"></i>
           <input type="text" id="searchInput" placeholder="VN205, DAD..." class="bg-transparent text-xs font-mono text-white placeholder-slate-400 focus:outline-none w-24 sm:w-32 font-semibold">
         </div>
 
-        <!-- Cụm 3: TYPE: DOM | INTL (Nổi bật rực rỡ chuẩn VNA) -->
+        <!-- Cụm 3: TYPE: DOM | INTL -->
         <div class="flex items-center bg-vna-navy/90 p-0.5 rounded-lg border border-vna-gold/40 shadow-inner w-28 sm:w-32 h-7.5 sm:h-8">
           <button onclick="setType('Domestic')" id="btn-type-Domestic" class="type-btn flex-1 py-1 flex items-center justify-center text-xs font-bold rounded-md transition font-mono">DOM</button>
           <button onclick="setType('International')" id="btn-type-International" class="type-btn flex-1 py-1 flex items-center justify-center text-xs font-bold rounded-md transition font-mono">INTL</button>
         </div>
 
-        <!-- Cụm 4: BOUND: DEP | ARR (Nổi bật rực rỡ chuẩn VNA) -->
+        <!-- Cụm 4: BOUND: DEP | ARR -->
         <div class="flex items-center bg-vna-navy/90 p-0.5 rounded-lg border border-vna-gold/40 shadow-inner w-28 sm:w-32 h-7.5 sm:h-8">
           <button onclick="setDirection('Departure')" id="btn-dir-Departure" class="dir-btn flex-1 py-1 flex items-center justify-center text-xs font-bold rounded-md transition font-mono">DEP</button>
           <button onclick="setDirection('Arrival')" id="btn-dir-Arrival" class="dir-btn flex-1 py-1 flex items-center justify-center text-xs font-bold rounded-md transition font-mono">ARR</button>
@@ -134,19 +134,21 @@
     </div>
   </main>
 
-  <!-- KHUNG POP-UP NHỎ XEM LỊCH SỬ THAY ĐỔI -->
+  <!-- KHUNG POP-UP NHỎ XEM LỊCH SỬ THAY ĐỔI KÈM MỐC THỜI GIAN (TIMELINE CARDS) -->
   <div id="historyModal" onclick="if(event.target === this) closeHistoryModal()" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3">
-    <div class="bg-white rounded-xl shadow-2xl border-2 border-vna-gold max-w-sm w-full overflow-hidden transition-transform transform">
+    <div class="bg-white rounded-xl shadow-2xl border-2 border-vna-gold max-w-md w-full overflow-hidden transition-transform transform">
       <div class="bg-vna-dark text-white px-3.5 py-2.5 flex items-center justify-between border-b border-vna-gold/40">
         <div class="flex items-center space-x-2">
-          <i class="fa-solid fa-circle-info text-vna-gold text-xs"></i>
+          <i class="fa-solid fa-clock-rotate-left text-vna-gold text-xs"></i>
           <h3 id="histModalTitle" class="font-mono font-bold text-xs tracking-wider text-yellow-300">VN248 • ETD HISTORY</h3>
         </div>
         <button onclick="closeHistoryModal()" class="text-slate-400 hover:text-white text-lg leading-none cursor-pointer px-1">&times;</button>
       </div>
       <div class="p-3.5 bg-slate-50">
-        <div class="text-[10px] font-bold text-slate-500 font-mono mb-2 uppercase">Timeline of Changes:</div>
-        <div id="histModalContent" class="flex flex-wrap items-center gap-1.5 bg-white p-3 rounded-lg border border-slate-200 font-mono text-xs shadow-inner"></div>
+        <div class="text-[10px] font-bold text-slate-500 font-mono mb-2 uppercase flex items-center">
+          <i class="fa-solid fa-timeline text-vna-blue mr-1"></i>Timeline of Changes:
+        </div>
+        <div id="histModalContent" class="flex flex-wrap items-center gap-2 bg-white p-3 rounded-lg border border-slate-200 font-mono text-xs shadow-inner"></div>
         <div class="mt-3 text-right">
           <button onclick="closeHistoryModal()" class="px-3 py-1 bg-vna-blue hover:bg-vna-dark text-white text-xs font-bold font-mono rounded shadow cursor-pointer">CLOSE</button>
         </div>
@@ -168,11 +170,16 @@
       if (m) m.classList.add('hidden');
     };
 
+    // HIỂN THỊ POP-UP VỚI MỐC THỜI GIAN SẮC NÉT
     window.openHistoryModal = (flightNo, fieldTitle, rawChain) => {
       let chainList = [];
-      if (Array.isArray(rawChain)) chainList = rawChain;
-      else if (typeof rawChain === 'object' && rawChain !== null) chainList = Object.values(rawChain);
-      else if (typeof rawChain === 'string') chainList = rawChain.split('->').map(s => s.trim());
+      if (Array.isArray(rawChain)) {
+        chainList = rawChain;
+      } else if (typeof rawChain === 'object' && rawChain !== null) {
+        chainList = Object.values(rawChain);
+      } else if (typeof rawChain === 'string') {
+        chainList = rawChain.split('->').map(s => ({ val: s.trim(), time: '' }));
+      }
       if (chainList.length <= 1) return;
 
       const titleEl = document.getElementById('histModalTitle');
@@ -181,15 +188,37 @@
 
       if (contentEl) {
         let html = '';
-        chainList.forEach((val, idx) => {
-          const isLatest = (idx === chainList.length - 1);
-          const badgeClass = isLatest
-            ? 'px-2 py-1 bg-amber-100 text-amber-950 font-extrabold border border-amber-400 rounded shadow-xs'
-            : 'px-2 py-0.5 bg-slate-100 text-slate-700 font-semibold border border-slate-300 rounded';
+        chainList.forEach((item, idx) => {
+          let val = '', tStr = '';
+          if (typeof item === 'object' && item !== null) {
+            val = item.val || item.value || '';
+            tStr = item.time || '';
+          } else {
+            val = String(item || '');
+          }
 
-          html += `<span class="${badgeClass}">${val}</span>`;
+          const isLatest = (idx === chainList.length - 1);
+          const timeHtml = tStr 
+            ? `<span class="text-[9px] text-amber-700 font-semibold mt-0.5 flex items-center"><i class="fa-regular fa-clock text-[8px] mr-0.5"></i>${tStr}</span>`
+            : `<span class="text-[9px] text-slate-400 italic mt-0.5">Ban đầu</span>`;
+
+          const cardClass = isLatest
+            ? 'flex flex-col items-center bg-amber-50 border border-amber-400 rounded-lg px-2.5 py-1.5 shadow-xs ring-1 ring-amber-400/50'
+            : 'flex flex-col items-center bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 shadow-2xs';
+
+          const textClass = isLatest
+            ? 'text-amber-950 font-black text-xs'
+            : 'text-slate-800 font-bold text-xs';
+
+          html += `
+            <div class="${cardClass}">
+              <span class="${textClass}">${val}</span>
+              ${timeHtml}
+            </div>
+          `;
+
           if (!isLatest) {
-            html += `<i class="fa-solid fa-arrow-right text-[10px] text-amber-500 px-0.5"></i>`;
+            html += `<i class="fa-solid fa-arrow-right text-[10px] text-amber-500 self-center px-0.5"></i>`;
           }
         });
         contentEl.innerHTML = html;
@@ -466,7 +495,6 @@
         renderFlights(false);
       }, () => {});
 
-      // LẮNG NGHE ĐỒNG BỘ SIÊU TỐC CẢ STATUS, ETD/ETA, GATE/BELT TỪ NHÁNH LIVE_DELTAS
       _u7 = onValue(ref(_db, `live_deltas/${selectedDate}`), (dl1) => {
         _delta1 = dl1.val() || {};
         renderFlights(false);
@@ -515,7 +543,6 @@
       return '--';
     }
 
-    // CÁC HÀM LẤY GIÁ TRỊ ƯU TIÊN SIÊU TỐC TỪ LIVE_DELTAS VÀ LIVE_STATUSES
     function getPriorityStatus(flightObj) {
       const fNo = (flightObj.flight_no || '').replace(/\s+/g, '').toUpperCase();
       const fDir = flightObj.direction || 'Departure';
@@ -571,28 +598,43 @@
       return flightObj.belt || '--';
     }
 
-    function formatVnaStatusBadge(statusText) {
+    function formatVnaStatusBadge(statusText, flightNo, fDir, statusHist) {
       const originalText = (statusText || 'Normal').trim();
       const upper = originalText.toUpperCase();
+      let badgeStyle = "bg-slate-100 text-slate-700 border-slate-300";
+
       if (upper.includes('BOARDING')) {
-        return `<span class="inline-block px-2 sm:px-2.5 py-0.5 rounded text-[10px] sm:text-xs font-bold bg-amber-100 text-amber-950 border border-amber-400 whitespace-nowrap">${originalText}</span>`;
+        badgeStyle = "bg-amber-100 text-amber-950 border-amber-400 font-bold";
+      } else if (upper.includes('DEPARTED') || upper.includes('LANDED') || upper.includes('ARRIVED')) {
+        badgeStyle = "bg-emerald-50 text-emerald-800 border-emerald-300 font-semibold";
+      } else if (upper.includes('CHECK-IN')) {
+        badgeStyle = "bg-amber-50 text-amber-900 border-amber-300 font-semibold";
+      } else if (upper.includes('WAITING')) {
+        badgeStyle = "bg-amber-50/70 text-amber-800 border-amber-200 font-medium";
+      } else if (upper.includes('DELAY')) {
+        badgeStyle = "bg-rose-50 text-rose-800 border-rose-300 font-semibold";
+      } else if (upper.includes('LANDING') || upper.includes('APPROACH')) {
+        badgeStyle = "bg-sky-100 text-sky-900 border-sky-400 font-bold animate-pulse";
       }
-      if (upper.includes('DEPARTED') || upper.includes('LANDED') || upper.includes('ARRIVED')) {
-        return `<span class="inline-block px-2 sm:px-2.5 py-0.5 rounded text-[10px] sm:text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300 whitespace-nowrap">${originalText}</span>`;
+
+      // NẾU CÓ LỊCH SỬ CHUYỂN TRẠNG THÁI STATUS (CHUYẾN ĐI), HIỆN ICON (i) VÀ BẤM VÀO ĐƯỢC
+      let histArr = [];
+      if (Array.isArray(statusHist)) histArr = statusHist;
+      else if (typeof statusHist === 'object' && statusHist !== null) histArr = Object.values(statusHist);
+
+      if (fDir === 'Departure' && histArr.length > 1) {
+        const histJsonStr = JSON.stringify(histArr).replace(/"/g, '&quot;');
+        return `
+          <span onclick="window.openHistoryModal('${flightNo}', 'STATUS', ${histJsonStr})" class="inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded text-[10px] sm:text-xs border ${badgeStyle} cursor-pointer group whitespace-nowrap shadow-2xs" title="Click to view Status change timeline">
+            <span>${originalText}</span>
+            <sup class="text-amber-600 hover:text-amber-700 ml-1 font-bold transition transform group-hover:scale-125">
+              <i class="fa-solid fa-circle-info text-[9px] drop-shadow-xs"></i>
+            </sup>
+          </span>
+        `;
       }
-      if (upper.includes('CHECK-IN')) {
-        return `<span class="inline-block px-2 sm:px-2.5 py-0.5 rounded text-[10px] sm:text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-300 whitespace-nowrap">${originalText}</span>`;
-      }
-      if (upper.includes('WAITING')) {
-        return `<span class="inline-block px-2 sm:px-2.5 py-0.5 rounded text-[10px] sm:text-xs font-medium bg-amber-50/70 text-amber-800 border border-amber-200 whitespace-nowrap">${originalText}</span>`;
-      }
-      if (upper.includes('DELAY')) {
-        return `<span class="inline-block px-2 sm:px-2.5 py-0.5 rounded text-[10px] sm:text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-300 whitespace-nowrap">${originalText}</span>`;
-      }
-      if (upper.includes('LANDING') || upper.includes('APPROACH')) {
-        return `<span class="inline-block px-2 sm:px-2.5 py-0.5 rounded text-[10px] sm:text-xs font-bold bg-sky-100 text-sky-900 border border-sky-400 whitespace-nowrap animate-pulse">${originalText}</span>`;
-      }
-      return `<span class="inline-block px-2 sm:px-2 py-0.5 rounded text-[10px] sm:text-xs font-medium text-slate-700 border border-slate-200 whitespace-nowrap">${originalText}</span>`;
+
+      return `<span class="inline-block px-2 sm:px-2.5 py-0.5 rounded text-[10px] sm:text-xs border ${badgeStyle} whitespace-nowrap">${originalText}</span>`;
     }
 
     function renderFlights(shouldCenter = false) {
@@ -761,33 +803,34 @@
         const schedTitle = (currentDirection === 'Departure') ? 'STD' : 'STA';
         const schedHtml = _renderValueWithHistory(f.scheduled || '--:--', fNo, schedTitle, f.h_sched, 'font-mono font-bold text-slate-800 whitespace-nowrap');
 
-        // 2. ETD / ETA (ĐỒNG BỘ SIÊU TỐC TỪ LIVE_DELTAS)
+        // 2. ETD / ETA
         const priorityEst = getPriorityEstimated(f);
         const estTitle = (currentDirection === 'Departure') ? 'ETD' : 'ETA';
         const estDiffBadge = _calcDiffBadge(f.scheduled, priorityEst);
         const estColorClass = (priorityEst && priorityEst !== f.scheduled) ? 'text-amber-600 font-bold font-mono' : 'text-slate-600 font-semibold font-mono';
         const estHtml = _renderValueWithHistory(priorityEst, fNo, estTitle, f.h_est, `${estColorClass} whitespace-nowrap`);
 
-        // 3. GATE (Chỉ có ở chuyến Đi - ĐỒNG BỘ SIÊU TỐC TỪ LIVE_DELTAS)
+        // 3. GATE (Chuyến đi)
         const priorityGate = getPriorityGate(f);
         const gateHtml = (currentDirection === 'Departure')
           ? _renderValueWithHistory(priorityGate, fNo, 'GATE', f.h_gate, 'px-1.5 py-0.5 bg-slate-100 font-bold font-mono text-[10px] sm:text-xs rounded border border-slate-300')
           : '';
 
-        // 4. BELT (Chỉ có ở chuyến Đến - ĐỒNG BỘ SIÊU TỐC TỪ LIVE_DELTAS)
+        // 4. BELT (Chuyến đến)
         const priorityBelt = getPriorityBelt(f);
         const beltHtml = (currentDirection === 'Arrival')
           ? _renderValueWithHistory(priorityBelt, fNo, 'BELT', f.h_belt, 'px-1.5 py-0.5 bg-slate-100 font-bold font-mono text-[10px] sm:text-xs rounded border border-slate-300')
           : '';
 
-        // 5. CỘT LIVE (Không bao giờ lưu lịch sử)
+        // 5. CỘT LIVE
         const liveEtaVal = _getLiveEta(f);
         const liveDiffBadge = (liveEtaVal !== '--') ? _calcDiffBadge(f.scheduled, liveEtaVal) : '';
         const liveEtaCell = (liveEtaVal !== '--')
           ? `<div class="inline-flex items-center justify-center"><span class="font-mono font-bold text-sky-800 bg-sky-100 px-1.5 py-0.5 rounded text-[10px] sm:text-xs border border-sky-300">${liveEtaVal}</span>${liveDiffBadge}</div>`
           : `<span class="font-mono text-slate-400 text-[10px] sm:text-xs">--:--</span>`;
 
-        const statusBadgeHtml = formatVnaStatusBadge(finalStatus);
+        // 6. STATUS (TÍCH HỢP LỊCH SỬ CHUYỂN TRẠNG THÁI CHO CHUYẾN ĐI)
+        const statusBadgeHtml = formatVnaStatusBadge(finalStatus, fNo, f.direction, f.h_status);
 
         if (currentDirection === 'Departure') {
           rowsHtml += `
