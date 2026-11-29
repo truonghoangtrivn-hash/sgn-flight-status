@@ -140,13 +140,101 @@
     </div>
   </main>
 
+  <!-- KHUNG POP-UP NHỎ XEM LỊCH SỬ THAY ĐỔI (CHANGE HISTORY MODAL) -->
+  <div id="historyModal" onclick="if(event.target === this) closeHistoryModal()" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3">
+    <div class="bg-white rounded-xl shadow-2xl border-2 border-vna-gold max-w-sm w-full overflow-hidden transition-transform transform">
+      <div class="bg-vna-dark text-white px-3.5 py-2.5 flex items-center justify-between border-b border-vna-gold/40">
+        <div class="flex items-center space-x-2">
+          <i class="fa-solid fa-circle-info text-vna-gold text-xs"></i>
+          <h3 id="histModalTitle" class="font-mono font-bold text-xs tracking-wider text-yellow-300">VN248 • ETD HISTORY</h3>
+        </div>
+        <button onclick="closeHistoryModal()" class="text-slate-400 hover:text-white text-lg leading-none cursor-pointer px-1">&times;</button>
+      </div>
+      <div class="p-3.5 bg-slate-50">
+        <div class="text-[10px] font-bold text-slate-500 font-mono mb-2 uppercase">Timeline of Changes:</div>
+        <div id="histModalContent" class="flex flex-wrap items-center gap-1.5 bg-white p-3 rounded-lg border border-slate-200 font-mono text-xs shadow-inner">
+          <!-- Rendered Chain: 10:00 -> 10:30 -> 12:00 -->
+        </div>
+        <div class="mt-3 text-right">
+          <button onclick="closeHistoryModal()" class="px-3 py-1 bg-vna-blue hover:bg-vna-dark text-white text-xs font-bold font-mono rounded shadow cursor-pointer">CLOSE</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script type="module">
     document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeHistoryModal();
+      }
       if (e.key === 'F12' || (e.ctrlKey && e.shiftKey && ['I','J','C'].includes(e.key.toUpperCase())) || (e.ctrlKey && e.key.toUpperCase() === 'U')) {
         e.preventDefault();
         return false;
       }
     });
+
+    window.closeHistoryModal = () => {
+      const m = document.getElementById('historyModal');
+      if (m) m.classList.add('hidden');
+    };
+
+    window.openHistoryModal = (flightNo, fieldTitle, rawChain) => {
+      let chainList = [];
+      if (Array.isArray(rawChain)) {
+        chainList = rawChain;
+      } else if (typeof rawChain === 'object' && rawChain !== null) {
+        chainList = Object.values(rawChain);
+      } else if (typeof rawChain === 'string') {
+        chainList = rawChain.split('->').map(s => s.trim());
+      }
+      if (chainList.length <= 1) return;
+
+      const titleEl = document.getElementById('histModalTitle');
+      const contentEl = document.getElementById('histModalContent');
+      if (titleEl) titleEl.innerText = `${flightNo} • ${fieldTitle} HISTORY`;
+
+      if (contentEl) {
+        let html = '';
+        chainList.forEach((val, idx) => {
+          const isLatest = (idx === chainList.length - 1);
+          const badgeClass = isLatest
+            ? 'px-2 py-1 bg-amber-100 text-amber-950 font-extrabold border border-amber-400 rounded shadow-xs'
+            : 'px-2 py-0.5 bg-slate-100 text-slate-700 font-semibold border border-slate-300 rounded';
+
+          html += `<span class="${badgeClass}">${val}</span>`;
+          if (!isLatest) {
+            html += `<i class="fa-solid fa-arrow-right text-[10px] text-amber-500 px-0.5"></i>`;
+          }
+        });
+        contentEl.innerHTML = html;
+      }
+
+      const modalEl = document.getElementById('historyModal');
+      if (modalEl) modalEl.classList.remove('hidden');
+    };
+
+    function _renderValueWithHistory(valText, flightNo, fieldTitle, histData, customCellClass = '') {
+      let histArr = [];
+      if (Array.isArray(histData)) histArr = histData;
+      else if (typeof histData === 'object' && histData !== null) histArr = Object.values(histData);
+
+      const hasHistory = histArr.length > 1;
+      const displayVal = valText || '--';
+
+      if (!hasHistory) {
+        return `<span class="${customCellClass}">${displayVal}</span>`;
+      }
+
+      const histJsonStr = JSON.stringify(histArr).replace(/"/g, '&quot;');
+      return `
+        <span onclick="window.openHistoryModal('${flightNo}', '${fieldTitle}', ${histJsonStr})" class="inline-flex items-center justify-center cursor-pointer group" title="Click to view change history">
+          <span class="${customCellClass} group-hover:underline underline-offset-2">${displayVal}</span>
+          <sup class="text-amber-500 hover:text-amber-600 ml-0.5 font-bold transition transform group-hover:scale-125">
+            <i class="fa-solid fa-circle-info text-[9px] drop-shadow-xs"></i>
+          </sup>
+        </span>
+      `;
+    }
 
     function _calcDiffBadge(schedStr, targetStr) {
       if (!schedStr || !targetStr || schedStr === '--:--' || targetStr === '--:--' || targetStr === '--' || schedStr === targetStr) return '';
@@ -302,7 +390,6 @@
     let _u3 = null, _u4 = null, _m1 = {}, _m2 = {};
     let _u5 = null, _u6 = null, _s1 = {}, _s2 = {};
 
-    // Theo dõi Đèn Báo system_lock trên Firebase để chống bắn trùng lệnh khi nghẽn mạng hoặc nhiều tab
     let sysLockState = { running: false, started_ms: 0, finished_ms: 0, updated_ms: 0 };
     let localTriggerCooldownUntil = 0;
 
@@ -632,8 +719,30 @@
         const trId = isCurrentFocus ? 'id="currentFocusFlight"' : '';
         const timeBadge = isNextDayFlight ? `<span class="text-[9px] sm:text-[11px] text-sky-600 font-bold ml-0.5 font-mono">(+1)</span>` : '';
 
-        const estDiffBadge = _calcDiffBadge(f.scheduled, f.estimated);
+        // TÍCH HỢP BIỂU TƯỢNG (i) CHO CÁC Ô CÓ LỊCH SỬ THAY ĐỔI
+        const fNo = f.flight_no || '';
 
+        // 1. STD / STA
+        const schedTitle = (currentDirection === 'Departure') ? 'STD' : 'STA';
+        const schedHtml = _renderValueWithHistory(f.scheduled || '--:--', fNo, schedTitle, f.h_sched, 'font-mono font-bold text-slate-800 whitespace-nowrap');
+
+        // 2. ETD / ETA
+        const estTitle = (currentDirection === 'Departure') ? 'ETD' : 'ETA';
+        const estDiffBadge = _calcDiffBadge(f.scheduled, f.estimated);
+        const estColorClass = (f.estimated && f.estimated !== f.scheduled) ? 'text-amber-600 font-bold font-mono' : 'text-slate-600 font-semibold font-mono';
+        const estHtml = _renderValueWithHistory(f.estimated || '--:--', fNo, estTitle, f.h_est, `${estColorClass} whitespace-nowrap`);
+
+        // 3. GATE (Chỉ có ở chuyến Đi)
+        const gateHtml = (currentDirection === 'Departure')
+          ? _renderValueWithHistory(f.gate || '--', fNo, 'GATE', f.h_gate, 'px-1.5 py-0.5 bg-slate-100 font-bold font-mono text-[10px] sm:text-xs rounded border border-slate-300')
+          : '';
+
+        // 4. BELT (Chỉ có ở chuyến Đến)
+        const beltHtml = (currentDirection === 'Arrival')
+          ? _renderValueWithHistory(f.belt || '--', fNo, 'BELT', f.h_belt, 'px-1.5 py-0.5 bg-slate-100 font-bold font-mono text-[10px] sm:text-xs rounded border border-slate-300')
+          : '';
+
+        // 5. CỘT LIVE (Không bao giờ lưu lịch sử theo đúng yêu cầu)
         const liveEtaVal = _getLiveEta(f);
         const liveDiffBadge = (liveEtaVal !== '--') ? _calcDiffBadge(f.scheduled, liveEtaVal) : '';
         const liveEtaCell = (liveEtaVal !== '--')
@@ -647,11 +756,9 @@
             <tr ${trId} class="${trClass}">
               <td class="py-1 px-2 sm:py-2 sm:px-4 font-bold text-vna-blue font-mono whitespace-nowrap">${f.flight_no}</td>
               <td class="py-1 px-2 sm:py-2 sm:px-4 font-bold text-slate-800 whitespace-nowrap">${formattedCityHtml}</td>
-              <td class="py-1 px-1 sm:py-2 sm:px-4 text-center font-mono font-bold text-slate-800 whitespace-nowrap">${f.scheduled || '--:--'}${timeBadge}</td>
-              <td class="py-1 px-1 sm:py-2 sm:px-4 text-center font-mono font-semibold ${f.estimated && f.estimated !== f.scheduled ? 'text-amber-600 font-bold' : 'text-slate-600'} whitespace-nowrap">${f.estimated || '--:--'}${estDiffBadge}</td>
-              <td class="py-1 px-1 sm:py-2 sm:px-4 text-center whitespace-nowrap">
-                <span class="px-1.5 py-0.5 bg-slate-100 font-bold font-mono text-[10px] sm:text-xs rounded border border-slate-300">${f.gate || '--'}</span>
-              </td>
+              <td class="py-1 px-1 sm:py-2 sm:px-4 text-center whitespace-nowrap">${schedHtml}${timeBadge}</td>
+              <td class="py-1 px-1 sm:py-2 sm:px-4 text-center whitespace-nowrap">${estHtml}${estDiffBadge}</td>
+              <td class="py-1 px-1 sm:py-2 sm:px-4 text-center whitespace-nowrap">${gateHtml}</td>
               <td class="py-1 px-2 sm:py-2 sm:px-4 text-center whitespace-nowrap">${statusBadgeHtml}</td>
             </tr>
           `;
@@ -660,12 +767,10 @@
             <tr ${trId} class="${trClass}">
               <td class="py-1 px-2 sm:py-2 sm:px-4 font-bold text-vna-blue font-mono whitespace-nowrap">${f.flight_no}</td>
               <td class="py-1 px-2 sm:py-2 sm:px-4 font-bold text-slate-800 whitespace-nowrap">${formattedCityHtml}</td>
-              <td class="py-1 px-1 sm:py-2 sm:px-4 text-center font-mono font-bold text-slate-800 whitespace-nowrap">${f.scheduled || '--:--'}${timeBadge}</td>
-              <td class="py-1 px-1 sm:py-2 sm:px-4 text-center font-mono font-semibold ${f.estimated && f.estimated !== f.scheduled ? 'text-amber-600 font-bold' : 'text-slate-600'} whitespace-nowrap">${f.estimated || '--:--'}${estDiffBadge}</td>
+              <td class="py-1 px-1 sm:py-2 sm:px-4 text-center whitespace-nowrap">${schedHtml}${timeBadge}</td>
+              <td class="py-1 px-1 sm:py-2 sm:px-4 text-center whitespace-nowrap">${estHtml}${estDiffBadge}</td>
               <td class="py-1 px-1 sm:py-2 sm:px-4 text-center whitespace-nowrap">${liveEtaCell}</td>
-              <td class="py-1 px-1 sm:py-2 sm:px-4 text-center whitespace-nowrap">
-                <span class="px-1.5 py-0.5 bg-slate-100 font-bold font-mono text-[10px] sm:text-xs rounded border border-slate-300">${f.belt || '--'}</span>
-              </td>
+              <td class="py-1 px-1 sm:py-2 sm:px-4 text-center whitespace-nowrap">${beltHtml}</td>
               <td class="py-1 px-2 sm:py-2 sm:px-4 text-center whitespace-nowrap">${statusBadgeHtml}</td>
             </tr>
           `;
@@ -708,18 +813,15 @@
       renderFlights(true);
     };
 
-    // ĐIỀU PHỐI TỰ ĐỘNG THÔNG MINH CÓ ĐÈN BÁO SYSTEM_LOCK (90 GIÂY + DỰ PHÒNG NGHẼN MẠNG)
     async function _smartHeartbeatCheck() {
       const nowMs = Date.now();
       if (nowMs < localTriggerCooldownUntil) return;
 
-      // Nếu robot đang chạy trên GitHub (và chưa quá 4 phút timeout an toàn), kiên nhẫn đợi robot chạy xong
       if (sysLockState.running && (nowMs - (sysLockState.started_ms || 0) < 240000)) {
         return;
       }
 
       const lastActivityMs = Math.max(sysLockState.finished_ms || 0, sysLockState.started_ms || 0);
-      // Nếu đã qua 90 giây kể từ lần hoàn tất gần nhất -> kích hoạt 1 lượt quét mới
       if (nowMs - lastActivityMs >= 90000) {
         localTriggerCooldownUntil = nowMs + 90000;
         try {
