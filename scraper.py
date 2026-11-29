@@ -316,7 +316,6 @@ def _0x20(d, res_map, tz, is_st=False):
                 rm = (f.get("remarks") or "Normal").strip()
                 if fn and _is_valid_dir_remark(rm, sd):
                     flook[(sd, st, fn)] = f
-                    # Mọi chuyến bay đã đọc từ VIAGS đều cập nhật trạng thái mới nhất vào live_statuses
                     old_ls = (ls_map.get(fn) or "").upper()
                     in_win = _is_in_priority_window(d, f.get("scheduled"), f.get("estimated"), n_vn, tz)
                     if not in_win:
@@ -500,37 +499,32 @@ async def _0x23(page, sel, val):
     try:
         async with page.expect_response(lambda r: "flight-schedules" in r.url and r.request.method == "POST", timeout=15000):
             await page.select_option(sel, value=val)
-        await asyncio.sleep(0.8)
+        await asyncio.sleep(1.2)
     except Exception:
-        await asyncio.sleep(1.1)
+        await asyncio.sleep(1.5)
 
 async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
     s_o, s_s, s_t, s_d = _CFG["s_orig"], _CFG["s_stn"], _CFG["s_trp"], _CFG["s_dt"]
 
-    stop_hhmm = "23:59"
-    if is_st and c_date == t_str:
-        stop_dt = n_vn + timedelta(minutes=75)
-        if stop_dt.strftime("%Y-%m-%d") == t_str:
-            stop_hhmm = stop_dt.strftime("%H:%M")
-
-    for _ in range(2):
+    for attempt in range(2):
         ctx = await browser.new_context(user_agent=_CFG["ua"], viewport={"width": 1440, "height": 900})
         page = await ctx.new_page()
-        await page.route("**/*", lambda route: route.abort() if route.request.resource_type in ["image", "media", "font"] else route.continue_())
         try:
-            await page.goto(_CFG["src_url"], wait_until="domcontentloaded", timeout=35000)
-            await page.wait_for_selector(s_o, state="attached", timeout=20000)
-            await asyncio.sleep(0.4)
+            await page.goto(_CFG["src_url"], wait_until="domcontentloaded", timeout=40000)
+            await page.wait_for_selector(s_o, state="attached", timeout=25000)
+            await asyncio.sleep(1.0)
 
             await page.evaluate(f"""(td) => {{
                 const inp = document.querySelector('{s_d}, [name$="datetimepicker1"]');
                 if (inp && inp.value !== td) inp.value = td;
             }}""", c_date)
-            await asyncio.sleep(0.15)
+            await asyncio.sleep(0.25)
 
             await _0x23(page, s_o, "SGN")
-            if sec["s"] != "DOM": await _0x23(page, s_s, sec["s"])
-            if sec["t"] != "D": await _0x23(page, s_t, sec["t"])
+            if sec["s"] != "DOM":
+                await _0x23(page, s_s, sec["s"])
+            if sec["t"] != "D":
+                await _0x23(page, s_t, sec["t"])
 
             valid_table_header = False
             for _ in range(4):
@@ -553,36 +547,18 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
 
             lc = 0
             while True:
-                if is_st and stop_hhmm != "23:59" and lc >= 1:
-                    last_t = await page.evaluate("""() => {
-                        const rows = document.querySelectorAll('.c-table1 table tbody tr, table tbody tr');
-                        if (!rows || rows.length === 0) return '';
-                        const td = rows[rows.length - 1].querySelector('td');
-                        return td ? td.innerText.trim() : '';
-                    }""")
-                    if re.match(r"^\d{2}:\d{2}$", last_t) and last_t >= stop_hhmm and last_t >= "04:00":
-                        break
-
                 await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-                await asyncio.sleep(0.35)
+                await asyncio.sleep(0.4)
 
-                # Chờ nút Load more (.c-btn1) bật sáng lại tới 2.5s để không bao giờ thoát sớm ở giữa ngày
-                btn = page.locator(".c-btn1:not(.hidden), span.c-btn1:not(.hidden)")
-                btn_ready = False
-                for _ in range(8):
-                    if await btn.count() > 0 and await btn.first.is_visible():
-                        btn_ready = True
-                        break
-                    await asyncio.sleep(0.25)
-
-                if btn_ready:
+                btn = page.locator(".c-btn1:not(.hidden):visible, span.c-btn1:not(.hidden):visible")
+                if await btn.count() > 0 and await btn.first.is_visible():
                     lc += 1
                     try:
                         prc = await page.locator(".c-table1 table tbody tr, table tbody tr").count()
                         await btn.first.scroll_into_view_if_needed()
                         await btn.first.click(timeout=2500)
-                        for _ in range(14):
-                            await asyncio.sleep(0.22)
+                        for _ in range(12):
+                            await asyncio.sleep(0.25)
                             crc = await page.locator(".c-table1 table tbody tr, table tbody tr").count()
                             if crc > prc:
                                 break
@@ -677,12 +653,14 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                 except Exception:
                     pass
 
+            print(f"[SYS-CORE] Node [{c_date} | {sec['ft']}-{sec['dt']}]: {len(s_fl)} flights (loads: {lc}).")
             await ctx.close()
             return (sec["dt"], sec["ft"]), s_fl
-        except Exception:
+        except Exception as e:
+            print(f"[SYS-CORE] Warn [{sec['ft']}-{sec['dt']}] attempt {attempt+1}: {type(e).__name__}")
             try: await ctx.close()
             except Exception: pass
-            await asyncio.sleep(1.0)
+            await asyncio.sleep(1.5)
     return (sec["dt"], sec["ft"]), []
 
 async def _main():
