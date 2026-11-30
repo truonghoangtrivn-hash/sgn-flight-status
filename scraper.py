@@ -141,7 +141,7 @@ def _0x11(e_s, s_s):
     except Exception:
         return True
 
-# BẮT ĐỒNG THỜI CẢ SỐ HIỆU TÀU BAY (EQUIPMENT) VÀ MÁY BAY ĐANG BAY VỀ SGN
+# BẮT ĐỒNG THỜI MỌI MÁY BAY VNA ĐANG LIVE (CẢ ĐI TỪ SGN VÀ ĐẾN SGN) ĐỂ LẤY SỐ HIỆU TÀU BAY
 def _0x12():
     ab_map = {}
     eq_map = {}
@@ -163,10 +163,10 @@ def _0x12():
                         vn = ia if ia.startswith("VN") else (cs.replace("HVN", "VN", 1) if cs.startswith("HVN") else "")
                         if not vn: continue
 
-                        # Bắt số đăng bạ tàu bay (Equipment, ví dụ VN-A890) cho mọi chuyến bay đi/đến SGN
                         reg = str(inf[9] or "").strip().upper()
                         model = str(inf[8] or "").strip().upper()
-                        if reg and (orig == "SGN" or dst == "SGN"):
+                        # Cứ có số đăng bạ là lưu ngay theo mã chuyến bay VN...
+                        if reg:
                             eq_map[vn] = {"reg": reg, "model": model}
 
                         # Bắt máy bay đang bay đến SGN cho luồng Live ETA
@@ -190,16 +190,16 @@ def _0x13(fno):
                     for it in data.get("results", []):
                         if it.get("type") == "live":
                             dt = it.get("detail", {})
-                            sto = (dt.get("schd_to") or "").upper().strip()
                             fc = (dt.get("flight") or "").upper().replace(" ", "").strip()
                             csc = (dt.get("callsign") or "").upper().replace(" ", "").strip()
                             lb = (it.get("label") or "").upper().replace(" ", "").strip()
-                            if (not sto or sto == "SGN") and (fc == c or csc == cs or c in lb or cs in lb):
+                            if fc == c or csc == cs or c in lb or cs in lb:
                                 return it.get("id")
         except Exception:
             pass
     return None
 
+# TRÍCH XUẤT CẢ LIVE ETA, SỐ ĐĂNG BẠ (REG) VÀ DÒNG MÁY BAY (MODEL)
 def _0x14(fid):
     tz = pytz.timezone("Asia/Ho_Chi_Minh")
     hdr = {"User-Agent": _CFG["ua"], "Accept": "application/json", "Origin": _CFG["orig"], "Referer": _CFG["ref"]}
@@ -208,8 +208,6 @@ def _0x14(fid):
         with urllib.request.urlopen(req, timeout=8) as r:
             if r.status == 200:
                 data = json.loads(r.read().decode("utf-8"))
-                dst = (data.get("airport", {}).get("destination", {}).get("code", {}).get("iata") or "").upper()
-                if dst != "SGN": return "--", None
                 st = data.get("status", {})
                 rt = (st.get("text") or "").strip()
                 ru = rt.upper()
@@ -217,20 +215,29 @@ def _0x14(fid):
                 rarr = ti.get("real", {}).get("arrival")
                 earr = ti.get("estimated", {}).get("arrival")
                 sarr = ti.get("scheduled", {}).get("arrival")
-                if rarr is not None or "LANDED" in ru or "ARRIVED" in ru: return "--", None
+
+                ac_obj = data.get("aircraft", {}) or {}
+                reg = (ac_obj.get("registration") or "").strip().upper()
+                model = (ac_obj.get("model", {}).get("code") or "").strip().upper()
+
+                if rarr is not None or "LANDED" in ru or "ARRIVED" in ru:
+                    return "--", None, reg, model
+
                 adt = datetime.fromtimestamp(sarr or earr, tz) if (sarr or earr) else None
                 if earr:
-                    return datetime.fromtimestamp(earr, tz).strftime("%H:%M"), adt
+                    return datetime.fromtimestamp(earr, tz).strftime("%H:%M"), adt, reg, model
                 if "ESTIMATED ARRIVAL" in ru:
                     ma = re.search(r"estimated\s+arrival\s*[:\s•]*(\d{1,2}:\d{2}\s*(?:AM|PM)?)", rt, re.I)
                     if ma:
                         ts = ma.group(1).strip()
-                        try: return datetime.strptime(ts, "%I:%M %p").strftime("%H:%M"), adt
-                        except Exception: return ts, adt
+                        try: return datetime.strptime(ts, "%I:%M %p").strftime("%H:%M"), adt, reg, model
+                        except Exception: return ts, adt, reg, model
+                return "--", adt, reg, model
     except Exception:
         pass
-    return "--", None
+    return "--", None, "", ""
 
+# TRÍCH XUẤT TỪ LIST API: CẢ ETA LẪN SỐ ĐĂNG BẠ
 def _0x15(fno):
     c = fno.replace(" ", "").upper()
     cs = c.replace("VN", "HVN", 1) if c.startswith("VN") else c
@@ -243,8 +250,6 @@ def _0x15(fno):
                 if r.status == 200:
                     data = json.loads(r.read().decode("utf-8"))
                     for it in data.get("result", {}).get("response", {}).get("data", []):
-                        dst = (it.get("airport", {}).get("destination", {}).get("code", {}).get("iata") or "").upper()
-                        if dst != "SGN": continue
                         st = it.get("status", {})
                         lv = bool(st.get("live", False))
                         rt = (st.get("text") or "").strip()
@@ -254,29 +259,39 @@ def _0x15(fno):
                         rarr = ti.get("real", {}).get("arrival")
                         earr = ti.get("estimated", {}).get("arrival")
                         sarr = ti.get("scheduled", {}).get("arrival")
-                        if rarr is not None or "LANDED" in ru or "ARRIVED" in ru: continue
-                        if not (lv or (rdep is not None and rarr is None) or "ESTIMATED ARRIVAL" in ru): continue
+
+                        ac_obj = it.get("aircraft", {}) or {}
+                        reg = (ac_obj.get("registration") or "").strip().upper()
+                        model = (ac_obj.get("model", {}).get("code") or "").strip().upper()
+
+                        if rarr is not None or "LANDED" in ru or "ARRIVED" in ru:
+                            continue
+                        if not (lv or (rdep is not None and rarr is None) or "ESTIMATED ARRIVAL" in ru):
+                            continue
                         adt = datetime.fromtimestamp(sarr or earr, tz) if (sarr or earr) else None
                         if earr:
-                            return datetime.fromtimestamp(earr, tz).strftime("%H:%M"), adt
+                            return datetime.fromtimestamp(earr, tz).strftime("%H:%M"), adt, reg, model
                         if "ESTIMATED ARRIVAL" in ru:
                             ma = re.search(r"estimated\s+arrival\s*[:\s•]*(\d{1,2}:\d{2}\s*(?:AM|PM)?)", rt, re.I)
                             if ma:
                                 ts = ma.group(1).strip()
-                                try: return datetime.strptime(ts, "%I:%M %p").strftime("%H:%M"), adt
-                                except Exception: return ts, adt
+                                try: return datetime.strptime(ts, "%I:%M %p").strftime("%H:%M"), adt, reg, model
+                                except Exception: return ts, adt, reg, model
+                        return "--", adt, reg, model
         except Exception:
             pass
-    return "--", None
+    return "--", None, "", ""
 
 def _probe_single_flight(fn):
     lfid = _0x13(fn)
     if lfid:
-        ev, l_adt = _0x14(lfid)
+        ev, l_adt, reg, model = _0x14(lfid)
         if ev and ev != "--":
-            return fn, ev, l_adt
-    ev, l_adt = _0x15(fn)
-    return fn, ev, l_adt
+            return fn, ev, l_adt, reg, model
+        if reg:
+            return fn, ev, l_adt, reg, model
+    ev, l_adt, reg, model = _0x15(fn)
+    return fn, ev, l_adt, reg, model
 
 def _0x16(f, n_vn):
     tz = pytz.timezone("Asia/Ho_Chi_Minh")
@@ -447,13 +462,13 @@ def _0x21(n_vn):
         except Exception:
             pass
 
-# QUÉT RADAR: LẤY CẢ LIVE ETA VÀ SỐ HIỆU TÀU BAY (EQUIPMENT)
+# QUÉT RADAR: LẤY CẢ LIVE ETA VÀ SỐ HIỆU TÀU BAY (EQUIPMENT) CHO CẢ CHUYẾN ĐI VÀ ĐẾN
 def _0x22(t_dates, n_vn):
     print(f"[SYS-CORE] Telemetry vectors scan initiated at {n_vn.strftime('%H:%M:%S')}")
     t_str = n_vn.strftime("%Y-%m-%d")
     tm_str = (n_vn + timedelta(days=1)).strftime("%Y-%m-%d")
     ab_map, eq_map = _0x12()
-    print(f"[SYS-CORE] Active radars: {len(ab_map)} airborne, {len(eq_map)} aircraft equipments detected.")
+    print(f"[SYS-CORE] Radar feed: {len(ab_map)} airborne, {len(eq_map)} aircraft equipments detected.")
 
     f_cache = {}
     if ab_map:
@@ -462,9 +477,11 @@ def _0x22(t_dates, n_vn):
             for fut in as_completed(futs):
                 fn = futs[fut]
                 try:
-                    ev, adt = fut.result()
+                    ev, adt, reg, model = fut.result()
                     if ev and ev != "--":
                         f_cache[fn] = (ev, adt)
+                    if reg:
+                        eq_map[fn] = {"reg": reg, "model": model}
                 except Exception:
                     pass
 
@@ -472,14 +489,14 @@ def _0x22(t_dates, n_vn):
         fl_list = _0x17(d)
         if not fl_list: continue
 
-        # 1. Lưu số hiệu Equipment (VN-Axxx) trực tiếp vào Firebase
+        # 1. Lưu số hiệu Equipment (VN-Axxx)
         if eq_map:
             try:
                 db.reference(f"live_equipments/{d}").update(eq_map)
             except Exception:
                 pass
 
-        # 2. Xử lý ETA Live
+        # 2. Xử lý ETA Live và mở rộng quét số tàu bay cho cả Chuyến Đi và Chuyến Đến
         eref = db.reference(f"{_CFG['b_eta']}/{d}")
         ex_e = eref.get()
         if not isinstance(ex_e, dict): ex_e = {}
@@ -512,45 +529,59 @@ def _0x22(t_dates, n_vn):
         batch_etas = {}
         to_probe = {}
 
+        # DÒ SỐ TÀU BAY VÀ ETA CHO CẢ CHUYẾN ĐI (NHƯ VN212) VÀ CHUYẾN ĐẾN
         for f in fl_list:
-            if f.get("direction") == "Arrival":
-                fn = (f.get("flight_no") or "").replace(" ", "").upper()
-                sta = f.get("scheduled", "--:--")
-                ru = (f.get("remarks") or "").upper()
-                if "LANDED" in ru or "ARRIVED" in ru: continue
-                el, f_dt = _0x16(f, n_vn)
-                if not el or f_dt is None: continue
+            fn = (f.get("flight_no") or "").replace(" ", "").upper()
+            sta = f.get("scheduled", "--:--")
+            ru = (f.get("remarks") or "").upper()
+            f_dir = f.get("direction", "")
 
-                if fn in f_cache:
-                    ev, l_adt = f_cache[fn]
-                    if ev and ev != "--" and _0x11(ev, sta):
-                        if d > t_str and l_adt is None: continue
-                        if l_adt is not None and abs((l_adt - f_dt).total_seconds()) > 8 * 3600: continue
-                        batch_etas[fn] = ev
-                else:
-                    diff_h = (f_dt - n_vn).total_seconds() / 3600.0
-                    max_deep_h = 3.5 if (f.get("flight_type") or "Domestic").upper() == "DOMESTIC" else 10.0
-                    if -2.5 <= diff_h <= max_deep_h:
-                        to_probe[fn] = (sta, f_dt)
+            if f_dir == "Arrival" and ("LANDED" in ru or "ARRIVED" in ru):
+                continue
+            if f_dir == "Departure" and "DEPARTED" in ru:
+                continue
+
+            el, f_dt = _0x16(f, n_vn)
+            if not el or f_dt is None: continue
+
+            if f_dir == "Arrival" and fn in f_cache:
+                ev, l_adt = f_cache[fn]
+                if ev and ev != "--" and _0x11(ev, sta):
+                    if d > t_str and l_adt is None: continue
+                    if l_adt is not None and abs((l_adt - f_dt).total_seconds()) > 8 * 3600: continue
+                    batch_etas[fn] = ev
+            elif fn not in eq_map:
+                diff_h = (f_dt - n_vn).total_seconds() / 3600.0
+                max_deep_h = 3.5 if (f.get("flight_type") or "Domestic").upper() == "DOMESTIC" else 10.0
+                if -2.5 <= diff_h <= max_deep_h:
+                    to_probe[fn] = (sta, f_dt, f_dir)
 
         if to_probe:
             with ThreadPoolExecutor(max_workers=5) as ex:
                 futs = {ex.submit(_probe_single_flight, fn): fn for fn in to_probe.keys()}
                 for fut in as_completed(futs):
                     fn = futs[fut]
-                    sta, f_dt = to_probe[fn]
+                    sta, f_dt, f_dir = to_probe[fn]
                     try:
-                        _, ev, l_adt = fut.result()
-                        if ev and ev != "--" and _0x11(ev, sta):
+                        _, ev, l_adt, reg, model = fut.result()
+                        if reg:
+                            eq_map[fn] = {"reg": reg, "model": model}
+                        if f_dir == "Arrival" and ev and ev != "--" and _0x11(ev, sta):
                             if d > t_str and l_adt is None: continue
                             if l_adt is not None and abs((l_adt - f_dt).total_seconds()) > 8 * 3600: continue
                             batch_etas[fn] = ev
                     except Exception:
                         pass
 
+        if eq_map:
+            try:
+                db.reference(f"live_equipments/{d}").update(eq_map)
+            except Exception:
+                pass
+
         if batch_etas:
             eref.update(batch_etas)
-        print(f"[SYS-CORE] Vector node [{d}] synced: {len(batch_etas)} active.")
+        print(f"[SYS-CORE] Vector node [{d}] synced: {len(batch_etas)} active ETAs, {len(eq_map)} equipments.")
 
 async def _0x23(page, sel, val):
     await page.wait_for_selector(sel, state="attached", timeout=20000)
