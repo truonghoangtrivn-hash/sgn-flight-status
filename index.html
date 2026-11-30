@@ -42,6 +42,7 @@
     }
   </script>
   <style>
+    /* GIỮ NGUYÊN HIỆU ỨNG THỞ MÀU VÀNG HOA SEN CHO BOARDING */
     @keyframes vnaLotusGlow {
       0%, 100% { background-color: rgba(226, 179, 67, 0.12); }
       50% { background-color: rgba(226, 179, 67, 0.28); }
@@ -50,6 +51,11 @@
       animation: vnaLotusGlow 1.8s ease-in-out infinite;
       border-left: 3px solid #e2b343 !important;
     }
+    /* Tự động tắt animation khi ẩn tab/khóa màn hình để tiết kiệm 100% GPU */
+    .app-paused .vna-boarding-row {
+      animation: none !important;
+      background-color: rgba(226, 179, 67, 0.2) !important;
+    }
     .custom-table-scroll::-webkit-scrollbar { width: 4px; height: 4px; }
     .custom-table-scroll::-webkit-scrollbar-track { background: #f1f5f9; }
     .custom-table-scroll::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 4px; }
@@ -57,7 +63,7 @@
 </head>
 <body oncontextmenu="return false;" class="bg-slate-100 min-h-screen text-slate-800 font-sans antialiased selection:bg-vna-gold selection:text-vna-dark select-none">
 
-  <!-- THANH HEADER DUY NHẤT: BỐ CỤC 2x2 CÂN XỨNG HOÀN HẢO TRÊN ĐIỆN THOẠI, TỰ DUỖI THẲNG TRÊN DESKTOP -->
+  <!-- THANH HEADER DUY NHẤT -->
   <header class="sticky top-0 z-50 bg-vna-dark text-white border-b-2 border-vna-gold px-2.5 py-1.5 sm:px-5 sm:py-2 shadow-md">
     <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
       
@@ -77,10 +83,10 @@
         </div>
       </div>
 
-      <!-- Cụm điều khiển: BỐ CỤC GRID 2x2 CÂN XỨNG TRÊN MOBILE, TỰ CHUYỂN FLEX TRÊN DESKTOP -->
+      <!-- Cụm điều khiển: BỐ CỤC GRID 2x2 CÂN XỨNG TRÊN MOBILE -->
       <div class="grid grid-cols-2 sm:flex sm:items-center gap-1.5 sm:gap-2.5 w-full sm:w-auto">
         
-        <!-- Ô 1: DATE (Nửa trái hàng 1 trên mobile, tăng chiều cao h-9 chạm ngón tay cực đã) -->
+        <!-- Ô 1: DATE (h-9 trên mobile chạm ngón tay cực đã) -->
         <div class="flex items-center bg-vna-navy/90 border border-vna-gold/40 hover:border-vna-gold focus-within:border-vna-gold focus-within:ring-1 focus-within:ring-vna-gold/50 rounded-lg px-2 h-9 sm:h-8 transition shadow-xs w-full sm:w-auto">
           <label for="datePicker" class="text-[10px] sm:text-[11px] font-bold text-yellow-300/90 font-mono flex items-center whitespace-nowrap cursor-pointer mr-1">
             <i class="fa-regular fa-calendar-days text-vna-gold mr-1"></i>DATE:
@@ -88,19 +94,19 @@
           <input type="date" id="datePicker" class="bg-transparent text-xs font-mono font-bold text-white focus:outline-none w-full sm:w-28 cursor-pointer [color-scheme:dark]">
         </div>
 
-        <!-- Ô 2: SEARCH (Nửa phải hàng 1 trên mobile, tăng chiều cao h-9) -->
+        <!-- Ô 2: SEARCH (h-9 trên mobile) -->
         <div class="flex items-center bg-vna-navy/90 border border-vna-gold/40 hover:border-vna-gold focus-within:border-vna-gold focus-within:ring-1 focus-within:ring-vna-gold/50 rounded-lg px-2.5 h-9 sm:h-8 transition shadow-xs w-full sm:w-auto">
           <i class="fa-solid fa-magnifying-glass text-vna-gold text-xs mr-1.5"></i>
           <input type="text" id="searchInput" placeholder="VN205, DAD..." class="bg-transparent text-xs font-mono text-white placeholder-slate-400 focus:outline-none w-full sm:w-32 font-semibold">
         </div>
 
-        <!-- Cụm 3: TYPE: DOM | INTL (Nửa trái hàng 2 trên mobile, lấp đầy 50% cân đối, chiều cao h-9) -->
+        <!-- Cụm 3: TYPE: DOM | INTL (h-9 trên mobile) -->
         <div class="flex items-center bg-vna-navy/90 p-0.5 rounded-lg border border-vna-gold/40 shadow-inner w-full sm:w-32 h-9 sm:h-8">
           <button onclick="setType('Domestic')" id="btn-type-Domestic" class="type-btn flex-1 h-full flex items-center justify-center text-xs font-bold rounded-md transition font-mono">DOM</button>
           <button onclick="setType('International')" id="btn-type-International" class="type-btn flex-1 h-full flex items-center justify-center text-xs font-bold rounded-md transition font-mono">INTL</button>
         </div>
 
-        <!-- Cụm 4: BOUND: DEP | ARR (Nửa phải hàng 2 trên mobile, lấp sạch khoảng trống thừa, chiều cao h-9) -->
+        <!-- Cụm 4: BOUND: DEP | ARR (h-9 trên mobile) -->
         <div class="flex items-center bg-vna-navy/90 p-0.5 rounded-lg border border-vna-gold/40 shadow-inner w-full sm:w-32 h-9 sm:h-8">
           <button onclick="setDirection('Departure')" id="btn-dir-Departure" class="dir-btn flex-1 h-full flex items-center justify-center text-xs font-bold rounded-md transition font-mono">DEP</button>
           <button onclick="setDirection('Arrival')" id="btn-dir-Arrival" class="dir-btn flex-1 h-full flex items-center justify-center text-xs font-bold rounded-md transition font-mono">ARR</button>
@@ -122,7 +128,7 @@
       </div>
     </div>
 
-    <!-- Tối ưu chiều cao cuộn bảng vừa vặn màn hình điện thoại -->
+    <!-- Tối ưu chiều cao cuộn bảng -->
     <div class="bg-white rounded-lg sm:rounded-2xl shadow-sm border border-slate-300 overflow-hidden">
       <div class="overflow-x-auto overflow-y-auto max-h-[calc(100vh-165px)] sm:max-h-[calc(100vh-125px)] custom-table-scroll">
         <table class="w-full text-left border-collapse">
@@ -137,7 +143,7 @@
     </div>
   </main>
 
-  <!-- KHUNG POP-UP NHỎ XEM LỊCH SỬ THAY ĐỔI KÈM MỐC THỜI GIAN -->
+  <!-- KHUNG POP-UP NHỎ XEM LỊCH SỬ THAY ĐỔI -->
   <div id="historyModal" onclick="if(event.target === this) closeHistoryModal()" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3">
     <div class="bg-white rounded-xl shadow-2xl border-2 border-vna-gold max-w-md w-full overflow-hidden transition-transform transform">
       <div class="bg-vna-dark text-white px-3.5 py-2.5 flex items-center justify-between border-b border-vna-gold/40">
@@ -175,13 +181,9 @@
 
     window.openHistoryModal = (flightNo, fieldTitle, rawChain) => {
       let chainList = [];
-      if (Array.isArray(rawChain)) {
-        chainList = rawChain;
-      } else if (typeof rawChain === 'object' && rawChain !== null) {
-        chainList = Object.values(rawChain);
-      } else if (typeof rawChain === 'string') {
-        chainList = rawChain.split('->').map(s => ({ val: s.trim(), time: '' }));
-      }
+      if (Array.isArray(rawChain)) chainList = rawChain;
+      else if (typeof rawChain === 'object' && rawChain !== null) chainList = Object.values(rawChain);
+      else if (typeof rawChain === 'string') chainList = rawChain.split('->').map(s => ({ val: s.trim(), time: '' }));
       if (chainList.length <= 1) return;
 
       const titleEl = document.getElementById('histModalTitle');
@@ -299,60 +301,32 @@
       "PHNOM PENH TECHO": "PNH", "PHNOM PENH": "PNH", "PNH": "PNH",
       "TAIPEI. TAOYUAN": "TPE", "TAOYUAN": "TPE", "TAIPEI": "TPE", "TPE": "TPE",
       "BUON ME THUOT": "BMV", "BUON MA THUOT": "BMV", "BMV": "BMV",
-      "KUALA LUMPUR": "KUL", "KUL": "KUL",
-      "SAN FRANCISCO": "SFO", "SFO": "SFO",
-      "LUANG PRABANG": "LPQ", "LPQ": "LPQ",
-      "SUVARNABHUMI": "BKK", "BANGKOK": "BKK", "BKK": "BKK",
+      "KUALA LUMPUR": "KUL", "KUL": "KUL", "SAN FRANCISCO": "SFO", "SFO": "SFO",
+      "LUANG PRABANG": "LPQ", "LPQ": "LPQ", "SUVARNABHUMI": "BKK", "BANGKOK": "BKK", "BKK": "BKK",
       "LIEN KHUONG": "DLI", "DA LAT": "DLI", "DALAT": "DLI", "DLI": "DLI",
-      "QUANG NINH": "VDO", "VAN DON": "VDO", "VDO": "VDO",
-      "COPENHAGEN": "CPH", "CPH": "CPH",
-      "FRANKFURT": "FRA", "FRA": "FRA",
-      "MELBOURNE": "MEL", "MEL": "MEL",
-      "SINGAPORE": "SIN", "CHANGI": "SIN", "SIN": "SIN",
-      "GUANGZHOU": "CAN", "CAN": "CAN",
-      "HONG KONG": "HKG", "HONGKONG": "HKG", "HKG": "HKG",
-      "KAOHSIUNG": "KHH", "KHH": "KHH",
-      "HYDERABAD": "HYD", "HYD": "HYD",
-      "SIEM RIEP": "SAI", "SIEM REAP": "SAI", "SAI": "SAI", "REP": "SAI",
-      "VIENTIANE": "VTE", "VTE": "VTE",
-      "NHA TRANG": "CXR", "CAM RANH": "CXR", "CXR": "CXR",
+      "QUANG NINH": "VDO", "VAN DON": "VDO", "VDO": "VDO", "COPENHAGEN": "CPH", "CPH": "CPH",
+      "FRANKFURT": "FRA", "FRA": "FRA", "MELBOURNE": "MEL", "MEL": "MEL",
+      "SINGAPORE": "SIN", "CHANGI": "SIN", "SIN": "SIN", "GUANGZHOU": "CAN", "CAN": "CAN",
+      "HONG KONG": "HKG", "HONGKONG": "HKG", "HKG": "HKG", "KAOHSIUNG": "KHH", "KHH": "KHH",
+      "HYDERABAD": "HYD", "HYD": "HYD", "SIEM RIEP": "SAI", "SIEM REAP": "SAI", "SAI": "SAI", "REP": "SAI",
+      "VIENTIANE": "VTE", "VTE": "VTE", "NHA TRANG": "CXR", "CAM RANH": "CXR", "CXR": "CXR",
       "HAI PHONG": "HPH", "HAIPHONG": "HPH", "CAT BI": "HPH", "HPH": "HPH",
-      "THANH HOA": "THD", "THO XUAN": "THD", "THD": "THD",
-      "DIEN BIEN": "DIN", "DIN": "DIN",
-      "DONG HOI": "VDH", "VDH": "VDH",
-      "QUY NHON": "UIH", "PHU CAT": "UIH", "UIH": "UIH",
-      "PHU QUOC": "PQC", "PHUQUOC": "PQC", "PQC": "PQC",
-      "RACH GIA": "VKG", "VKG": "VKG",
-      "DENPASAR": "DPS", "BALI": "DPS", "DPS": "DPS",
-      "MUENCHEN": "MUC", "MUNICH": "MUC", "MUC": "MUC",
-      "INCHEON": "ICN", "SEOUL": "ICN", "ICN": "ICN",
-      "FUKUOKA": "FUK", "FUK": "FUK",
-      "COLOMBO": "CMB", "CMB": "CMB",
-      "CAN THO": "VCA", "CANTHO": "VCA", "VCA": "VCA",
-      "CON DAO": "VCS", "CONDAO": "VCS", "VCS": "VCS",
-      "CHU LAI": "VCL", "VCL": "VCL",
-      "TUY HOA": "TBB", "TBB": "TBB",
-      "DA NANG": "DAD", "DANANG": "DAD", "DAD": "DAD",
-      "PHU BAI": "HUI", "HUE": "HUI", "HUI": "HUI",
-      "NARITA": "NRT", "TOKYO": "NRT", "NRT": "NRT",
-      "HANEDA": "HND", "HND": "HND",
-      "KANSAI": "KIX", "OSAKA": "KIX", "KIX": "KIX",
-      "NAGOYA": "NGO", "NGO": "NGO",
-      "MANILA": "MNL", "MNL": "MNL",
-      "PHUKET": "HKT", "HKT": "HKT",
-      "YANGON": "RGN", "RGN": "RGN",
-      "LONDON": "LHR", "LHR": "LHR",
-      "SYDNEY": "SYD", "SYD": "SYD",
-      "BOMBAY": "BOM", "MUMBAI": "BOM", "BOM": "BOM",
-      "PLEIKU": "PXU", "PXU": "PXU",
-      "CA MAU": "CAH", "CAH": "CAH",
-      "HA NOI": "HAN", "HANOI": "HAN",
-      "BUSAN": "PUS", "PUS": "PUS",
-      "PARIS": "CDG", "CDG": "CDG",
-      "PERTH": "PER", "PER": "PER",
-      "DELHI": "DEL", "DEL": "DEL",
-      "VINH": "VII", "VII": "VII",
-      "HAN": "HAN"
+      "THANH HOA": "THD", "THO XUAN": "THD", "THD": "THD", "DIEN BIEN": "DIN", "DIN": "DIN",
+      "DONG HOI": "VDH", "VDH": "VDH", "QUY NHON": "UIH", "PHU CAT": "UIH", "UIH": "UIH",
+      "PHU QUOC": "PQC", "PHUQUOC": "PQC", "PQC": "PQC", "RACH GIA": "VKG", "VKG": "VKG",
+      "DENPASAR": "DPS", "BALI": "DPS", "DPS": "DPS", "MUENCHEN": "MUC", "MUNICH": "MUC", "MUC": "MUC",
+      "INCHEON": "ICN", "SEOUL": "ICN", "ICN": "ICN", "FUKUOKA": "FUK", "FUK": "FUK",
+      "COLOMBO": "CMB", "CMB": "CMB", "CAN THO": "VCA", "CANTHO": "VCA", "VCA": "VCA",
+      "CON DAO": "VCS", "CONDAO": "VCS", "VCS": "VCS", "CHU LAI": "VCL", "VCL": "VCL",
+      "TUY HOA": "TBB", "TBB": "TBB", "DA NANG": "DAD", "DANANG": "DAD", "DAD": "DAD",
+      "PHU BAI": "HUI", "HUE": "HUI", "HUI": "HUI", "NARITA": "NRT", "TOKYO": "NRT", "NRT": "NRT",
+      "HANEDA": "HND", "HND": "HND", "KANSAI": "KIX", "OSAKA": "KIX", "KIX": "KIX",
+      "NAGOYA": "NGO", "NGO": "NGO", "MANILA": "MNL", "MNL": "MNL", "PHUKET": "HKT", "HKT": "HKT",
+      "YANGON": "RGN", "RGN": "RGN", "LONDON": "LHR", "LHR": "LHR", "SYDNEY": "SYD", "SYD": "SYD",
+      "BOMBAY": "BOM", "MUMBAI": "BOM", "BOM": "BOM", "PLEIKU": "PXU", "PXU": "PXU",
+      "CA MAU": "CAH", "CAH": "CAH", "HA NOI": "HAN", "HANOI": "HAN", "BUSAN": "PUS", "PUS": "PUS",
+      "PARIS": "CDG", "CDG": "CDG", "PERTH": "PER", "PER": "PER", "DELHI": "DEL", "DEL": "DEL",
+      "VINH": "VII", "VII": "VII", "HAN": "HAN"
     };
 
     const _SORTED_IATA_KEYS = Object.keys(_IATA).sort((a, b) => b.length - a.length);
@@ -408,13 +382,6 @@
     let _u5 = null, _u6 = null, _s1 = {}, _s2 = {};
     let _u7 = null, _u8 = null, _delta1 = {}, _delta2 = {};
 
-    let sysLockState = { running: false, started_ms: 0, finished_ms: 0, updated_ms: 0 };
-    let localTriggerCooldownUntil = 0;
-
-    onValue(ref(_db, 'system_lock'), (snap) => {
-      sysLockState = snap.val() || { running: false, started_ms: 0, finished_ms: 0, updated_ms: 0 };
-    }, () => {});
-
     const datePicker = document.getElementById('datePicker');
     const searchInput = document.getElementById('searchInput');
     const now = new Date();
@@ -468,56 +435,77 @@
       _u1 = onValue(ref(_db, `${_0xcfg.n1}/${selectedDate}`), (s1) => {
         const v1 = s1.val();
         _d1 = (v1 && Array.isArray(v1.flights)) ? v1.flights : [];
-        combineAndRender();
+        scheduleRender(true);
       }, () => { document.getElementById('loadingStatus').classList.add('hidden'); });
 
       _u2 = onValue(ref(_db, `${_0xcfg.n1}/${nextDateStr}`), (s2) => {
         const v2 = s2.val();
         _d2 = (v2 && Array.isArray(v2.flights)) ? v2.flights : [];
-        combineAndRender();
+        scheduleRender(true);
       }, () => {});
 
       _u3 = onValue(ref(_db, `${_0xcfg.n2}/${selectedDate}`), (f1) => {
         _m1 = f1.val() || {};
-        renderFlights(false);
+        scheduleRender(false);
       }, () => {});
 
       _u4 = onValue(ref(_db, `${_0xcfg.n2}/${nextDateStr}`), (f2) => {
         _m2 = f2.val() || {};
-        renderFlights(false);
+        scheduleRender(false);
       }, () => {});
 
       _u5 = onValue(ref(_db, `${_0xcfg.n3}/${selectedDate}`), (st1) => {
         _s1 = st1.val() || {};
-        renderFlights(false);
+        scheduleRender(false);
       }, () => {});
 
       _u6 = onValue(ref(_db, `${_0xcfg.n3}/${nextDateStr}`), (st2) => {
         _s2 = st2.val() || {};
-        renderFlights(false);
+        scheduleRender(false);
       }, () => {});
 
       _u7 = onValue(ref(_db, `live_deltas/${selectedDate}`), (dl1) => {
         _delta1 = dl1.val() || {};
-        renderFlights(false);
+        scheduleRender(false);
       }, () => {});
 
       _u8 = onValue(ref(_db, `live_deltas/${nextDateStr}`), (dl2) => {
         _delta2 = dl2.val() || {};
-        renderFlights(false);
+        scheduleRender(false);
       }, () => {});
     }
 
-    function combineAndRender() {
-      rawFlights = [..._d1, ..._d2];
-      document.getElementById('loadingStatus').classList.add('hidden');
-      if (needsInitialCenter && rawFlights.length > 0) {
-        needsInitialCenter = false;
-        renderFlights(true);
-      } else {
-        renderFlights(false);
-      }
+    // TỐI ƯU PIN 1: GOM NHỊP RENDER (THROTTLING BẰNG REQUESTANIMATIONFRAME)
+    let renderDebounceTimer = null;
+    let pendingShouldCenter = false;
+
+    function scheduleRender(shouldCenter = false) {
+      if (shouldCenter) pendingShouldCenter = true;
+      if (document.hidden) return; // Nếu màn hình đang khóa hoặc ẩn tab thì không vẽ bảng để tiết kiệm pin
+      if (renderDebounceTimer) return;
+
+      renderDebounceTimer = requestAnimationFrame(() => {
+        renderDebounceTimer = null;
+        rawFlights = [..._d1, ..._d2];
+        document.getElementById('loadingStatus').classList.add('hidden');
+        renderFlights(pendingShouldCenter && needsInitialCenter);
+        if (pendingShouldCenter) {
+          needsInitialCenter = false;
+          pendingShouldCenter = false;
+        }
+      });
     }
+
+    // TỐI ƯU PIN 2: CHẾ ĐỘ NGỦ ĐÔNG KHI ẨN TAB HOẶC KHÓA MÀN HÌNH (PAGE VISIBILITY API)
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        document.body.classList.add('app-paused');
+      } else {
+        document.body.classList.remove('app-paused');
+        // Vừa mở lại máy: Vẽ bảng ngay lập tức với dữ liệu mới nhất
+        scheduleRender(false);
+      }
+    });
 
     function _inWindow(flightObj) {
       const fDate = flightObj.date;
@@ -879,7 +867,7 @@
 
     searchInput.addEventListener('input', () => {
       localStorage.setItem('vna_search_query', searchInput.value);
-      renderFlights(false);
+      scheduleRender(false);
     });
 
     window.setDirection = (dir) => {
@@ -887,7 +875,7 @@
       currentDirection = dir;
       localStorage.setItem('vna_selected_bound', dir);
       updateButtonUI();
-      renderFlights(true);
+      scheduleRender(true);
     };
 
     window.setType = (type) => {
@@ -895,28 +883,8 @@
       currentType = type;
       localStorage.setItem('vna_selected_type', type);
       updateButtonUI();
-      renderFlights(true);
+      scheduleRender(true);
     };
-
-    async function _smartHeartbeatCheck() {
-      const nowMs = Date.now();
-      if (nowMs < localTriggerCooldownUntil) return;
-
-      if (sysLockState.running && (nowMs - (sysLockState.started_ms || 0) < 240000)) {
-        return;
-      }
-
-      const lastActivityMs = Math.max(sysLockState.finished_ms || 0, sysLockState.started_ms || 0);
-      if (nowMs - lastActivityMs >= 90000) {
-        localTriggerCooldownUntil = nowMs + 90000;
-        try {
-          await fetch('/api/refresh-status', { method: 'POST' });
-        } catch (e) {}
-      }
-    }
-
-    setInterval(_smartHeartbeatCheck, 10000);
-    setTimeout(_smartHeartbeatCheck, 3500);
 
     updateButtonUI();
     listenToFlights(rememberedDate);
