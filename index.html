@@ -115,7 +115,7 @@
     </div>
   </header>
 
-  <!-- Main Container: CĂN LỀ ĐỒNG BỘ 100% VỚI HEADER (px-3 sm:px-6) -->
+  <!-- Main Container -->
   <main class="max-w-7xl mx-auto px-3 sm:px-6 py-1.5 sm:py-2.5">
     <div class="flex items-center justify-between mb-1.5 px-1 font-mono text-[10px] sm:text-xs">
       <div class="text-slate-600 font-semibold">
@@ -601,12 +601,14 @@
       return '--';
     }
 
-    // LẤY SỐ HIỆU TÀU BAY (EQUIPMENT)
+    // ĐỌC THÔNG TIN TÀU BAY CẢ TỪ OBJECT VÀ CHUỖI
     function getPriorityEquipment(flightObj) {
       const fNo = (flightObj.flight_no || '').replace(/\s+/g, '').toUpperCase();
       const eqMap = (flightObj.date === selectedDate) ? _eq1 : _eq2;
-      if (eqMap && eqMap[fNo] && eqMap[fNo].reg) {
-        return eqMap[fNo];
+      if (eqMap && eqMap[fNo]) {
+        const item = eqMap[fNo];
+        if (typeof item === 'object' && item.reg) return item;
+        if (typeof item === 'string' && item) return { reg: item, model: '' };
       }
       if (flightObj.eq_reg) {
         return { reg: flightObj.eq_reg, model: flightObj.eq_model || '' };
