@@ -65,7 +65,7 @@
   <header class="sticky top-0 z-50 bg-vna-dark text-white border-b-2 border-vna-gold shadow-md">
     <div class="max-w-7xl mx-auto px-3 sm:px-6 py-1.5 sm:py-2 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
       
-      <!-- Cột Trái: Logo & Tiêu đề -->
+      <!-- Hàng 1 trên Mobile: Logo & Tiêu đề -->
       <div class="flex items-center space-x-2 w-full sm:w-auto justify-between sm:justify-start pb-0.5 sm:pb-0">
         <div class="flex items-center space-x-2">
           <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-vna-navy border border-vna-gold/40 flex items-center justify-center shadow-inner">
@@ -81,7 +81,7 @@
         </div>
       </div>
 
-      <!-- Cột Phải: Toàn bộ Cụm điều khiển -->
+      <!-- Cụm điều khiển: BỐ CỤC GRID 2x2 CÂN XỨNG TRÊN MOBILE -->
       <div class="grid grid-cols-2 sm:flex sm:items-center gap-1.5 sm:gap-2.5 w-full sm:w-auto">
         
         <!-- Ô 1: DATE -->
@@ -115,7 +115,7 @@
     </div>
   </header>
 
-  <!-- Main Container -->
+  <!-- Main Container: CĂN LỀ ĐỒNG BỘ 100% VỚI HEADER (px-3 sm:px-6) -->
   <main class="max-w-7xl mx-auto px-3 sm:px-6 py-1.5 sm:py-2.5">
     <div class="flex items-center justify-between mb-1.5 px-1 font-mono text-[10px] sm:text-xs">
       <div class="text-slate-600 font-semibold">
@@ -140,7 +140,7 @@
     </div>
   </main>
 
-  <!-- KHUNG POP-UP XEM LỊCH SỬ THAY ĐỔI -->
+  <!-- KHUNG POP-UP NHỎ XEM LỊCH SỬ THAY ĐỔI -->
   <div id="historyModal" onclick="if(event.target === this) closeHistoryModal()" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3">
     <div class="bg-white rounded-xl shadow-2xl border-2 border-vna-gold max-w-md w-full overflow-hidden transition-transform transform">
       <div class="bg-vna-dark text-white px-3.5 py-2.5 flex items-center justify-between border-b border-vna-gold/40">
@@ -162,33 +162,9 @@
     </div>
   </div>
 
-  <!-- KHUNG POP-UP XEM SỐ HIỆU TÀU BAY (EQUIPMENT) -->
-  <div id="equipModal" onclick="if(event.target === this) closeEquipModal()" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3">
-    <div class="bg-white rounded-xl shadow-2xl border-2 border-vna-gold max-w-xs w-full overflow-hidden transition-transform transform">
-      <div class="bg-vna-dark text-white px-3.5 py-2.5 flex items-center justify-between border-b border-vna-gold/40">
-        <div class="flex items-center space-x-2">
-          <i class="fa-solid fa-plane text-vna-gold text-xs"></i>
-          <h3 id="eqModalTitle" class="font-mono font-bold text-xs tracking-wider text-yellow-300">VN212 • THÔNG TIN TÀU BAY</h3>
-        </div>
-        <button onclick="closeEquipModal()" class="text-slate-400 hover:text-white text-lg leading-none cursor-pointer px-1">&times;</button>
-      </div>
-      <div class="p-4 bg-slate-50 text-center font-mono">
-        <div class="text-[10px] font-bold text-slate-500 uppercase mb-1">Số đăng bạ (Equipment)</div>
-        <div id="eqModalReg" class="text-lg font-black text-vna-blue tracking-wider bg-white py-1 px-3 rounded-lg border border-slate-300 inline-block shadow-inner mb-2">--</div>
-        <div class="text-xs font-bold text-slate-700" id="eqModalModel">--</div>
-        <div class="mt-3 text-right">
-          <button onclick="closeEquipModal()" class="px-3 py-1 bg-vna-blue hover:bg-vna-dark text-white text-xs font-bold font-mono rounded shadow cursor-pointer">CLOSE</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <script type="module">
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        closeHistoryModal();
-        closeEquipModal();
-      }
+      if (e.key === 'Escape') closeHistoryModal();
       if (e.key === 'F12' || (e.ctrlKey && e.shiftKey && ['I','J','C'].includes(e.key.toUpperCase())) || (e.ctrlKey && e.key.toUpperCase() === 'U')) {
         e.preventDefault();
         return false;
@@ -200,48 +176,11 @@
       if (m) m.classList.add('hidden');
     };
 
-    window.closeEquipModal = () => {
-      const m = document.getElementById('equipModal');
-      if (m) m.classList.add('hidden');
-    };
-
-    // TỪ ĐIỂN DÒNG TÀU BAY VNA
-    const AIRCRAFT_MODELS = {
-      "A359": "Airbus A350-900",
-      "B789": "Boeing 787-9 Dreamliner",
-      "B78X": "Boeing 787-10 Dreamliner",
-      "B781": "Boeing 787-10 Dreamliner",
-      "A21N": "Airbus A321neo",
-      "A321": "Airbus A321",
-      "AT76": "ATR 72-600"
-    };
-
-    window.openEquipModal = (flightNo, regCode, modelCode) => {
-      const titleEl = document.getElementById('eqModalTitle');
-      const regEl = document.getElementById('eqModalReg');
-      const modelEl = document.getElementById('eqModalModel');
-
-      if (titleEl) titleEl.innerText = `${flightNo} • THÔNG TIN TÀU BAY`;
-      if (regEl) regEl.innerText = regCode || '--';
-
-      if (modelEl) {
-        const fullModelName = AIRCRAFT_MODELS[modelCode] || modelCode || 'Vietnam Airlines';
-        modelEl.innerText = modelCode ? `${fullModelName} (${modelCode})` : fullModelName;
-      }
-
-      const modalEl = document.getElementById('equipModal');
-      if (modalEl) modalEl.classList.remove('hidden');
-    };
-
     window.openHistoryModal = (flightNo, fieldTitle, rawChain) => {
       let chainList = [];
-      if (Array.isArray(rawChain)) {
-        chainList = rawChain;
-      } else if (typeof rawChain === 'object' && rawChain !== null) {
-        chainList = Object.values(rawChain);
-      } else if (typeof rawChain === 'string') {
-        chainList = rawChain.split('->').map(s => ({ val: s.trim(), time: '' }));
-      }
+      if (Array.isArray(rawChain)) chainList = rawChain;
+      else if (typeof rawChain === 'object' && rawChain !== null) chainList = Object.values(rawChain);
+      else if (typeof rawChain === 'string') chainList = rawChain.split('->').map(s => ({ val: s.trim(), time: '' }));
       if (chainList.length <= 1) return;
 
       const titleEl = document.getElementById('histModalTitle');
@@ -439,7 +378,6 @@
     let _u3 = null, _u4 = null, _m1 = {}, _m2 = {};
     let _u5 = null, _u6 = null, _s1 = {}, _s2 = {};
     let _u7 = null, _u8 = null, _delta1 = {}, _delta2 = {};
-    let _u9 = null, _u10 = null, _eq1 = {}, _eq2 = {};
 
     const datePicker = document.getElementById('datePicker');
     const searchInput = document.getElementById('searchInput');
@@ -478,7 +416,7 @@
     function listenToFlights(chosenDate) {
       if (selectedDate !== chosenDate) {
         _m1 = {}; _m2 = {}; _s1 = {}; _s2 = {}; _d1 = []; _d2 = [];
-        _delta1 = {}; _delta2 = {}; _eq1 = {}; _eq2 = {};
+        _delta1 = {}; _delta2 = {};
         needsInitialCenter = true;
       }
       selectedDate = chosenDate;
@@ -488,7 +426,6 @@
       if (_u3) _u3(); if (_u4) _u4();
       if (_u5) _u5(); if (_u6) _u6();
       if (_u7) _u7(); if (_u8) _u8();
-      if (_u9) _u9(); if (_u10) _u10();
 
       document.getElementById('loadingStatus').classList.remove('hidden');
 
@@ -531,17 +468,6 @@
 
       _u8 = onValue(ref(_db, `live_deltas/${nextDateStr}`), (dl2) => {
         _delta2 = dl2.val() || {};
-        scheduleRender(false);
-      }, () => {});
-
-      // LẮNG NGHE SỐ HIỆU TÀU BAY (EQUIPMENT)
-      _u9 = onValue(ref(_db, `live_equipments/${selectedDate}`), (eqSnap1) => {
-        _eq1 = eqSnap1.val() || {};
-        scheduleRender(false);
-      }, () => {});
-
-      _u10 = onValue(ref(_db, `live_equipments/${nextDateStr}`), (eqSnap2) => {
-        _eq2 = eqSnap2.val() || {};
         scheduleRender(false);
       }, () => {});
     }
@@ -599,21 +525,6 @@
         return mapToUse[fNo];
       }
       return '--';
-    }
-
-    // ĐỌC THÔNG TIN TÀU BAY CẢ TỪ OBJECT VÀ CHUỖI
-    function getPriorityEquipment(flightObj) {
-      const fNo = (flightObj.flight_no || '').replace(/\s+/g, '').toUpperCase();
-      const eqMap = (flightObj.date === selectedDate) ? _eq1 : _eq2;
-      if (eqMap && eqMap[fNo]) {
-        const item = eqMap[fNo];
-        if (typeof item === 'object' && item.reg) return item;
-        if (typeof item === 'string' && item) return { reg: item, model: '' };
-      }
-      if (flightObj.eq_reg) {
-        return { reg: flightObj.eq_reg, model: flightObj.eq_model || '' };
-      }
-      return null;
     }
 
     function getPriorityStatus(flightObj) {
@@ -873,18 +784,6 @@
 
         const fNo = f.flight_no || '';
 
-        // TÍCH HỢP DẤU CHẤM PHÁT SÁNG CHO SỐ HIỆU TÀU BAY (EQUIPMENT)
-        const eqInfo = getPriorityEquipment(f);
-        let fltCellHtml = `<span class="font-bold text-vna-blue font-mono whitespace-nowrap">${f.flight_no}</span>`;
-        if (eqInfo && eqInfo.reg) {
-          fltCellHtml = `
-            <span class="inline-flex items-center space-x-1 cursor-pointer group" onclick="window.openEquipModal('${f.flight_no}', '${eqInfo.reg}', '${eqInfo.model || ''}')">
-              <span class="font-bold text-vna-blue font-mono whitespace-nowrap group-hover:underline underline-offset-2">${f.flight_no}</span>
-              <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_6px_#10b981] animate-pulse ml-0.5" title="Tàu bay: ${eqInfo.reg} (${eqInfo.model || ''})"></span>
-            </span>
-          `;
-        }
-
         // 1. STD / STA
         const schedTitle = (currentDirection === 'Departure') ? 'STD' : 'STA';
         const schedHtml = _renderValueWithHistory(f.scheduled || '--:--', fNo, schedTitle, f.h_sched, 'font-mono font-bold text-slate-800 whitespace-nowrap');
@@ -921,7 +820,7 @@
         if (currentDirection === 'Departure') {
           rowsHtml += `
             <tr ${trId} class="${trClass}">
-              <td class="py-1 px-2 sm:py-2 sm:px-4">${fltCellHtml}</td>
+              <td class="py-1 px-2 sm:py-2 sm:px-4 font-bold text-vna-blue font-mono whitespace-nowrap">${f.flight_no}</td>
               <td class="py-1 px-2 sm:py-2 sm:px-4 font-bold text-slate-800 whitespace-nowrap">${formattedCityHtml}</td>
               <td class="py-1 px-1 sm:py-2 sm:px-4 text-center whitespace-nowrap">${schedHtml}${timeBadge}</td>
               <td class="py-1 px-1 sm:py-2 sm:px-4 text-center whitespace-nowrap">${estHtml}${estDiffBadge}</td>
@@ -932,7 +831,7 @@
         } else {
           rowsHtml += `
             <tr ${trId} class="${trClass}">
-              <td class="py-1 px-2 sm:py-2 sm:px-4">${fltCellHtml}</td>
+              <td class="py-1 px-2 sm:py-2 sm:px-4 font-bold text-vna-blue font-mono whitespace-nowrap">${f.flight_no}</td>
               <td class="py-1 px-2 sm:py-2 sm:px-4 font-bold text-slate-800 whitespace-nowrap">${formattedCityHtml}</td>
               <td class="py-1 px-1 sm:py-2 sm:px-4 text-center whitespace-nowrap">${schedHtml}${timeBadge}</td>
               <td class="py-1 px-1 sm:py-2 sm:px-4 text-center whitespace-nowrap">${estHtml}${estDiffBadge}</td>
