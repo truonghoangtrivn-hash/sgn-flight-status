@@ -1,14 +1,15 @@
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
 
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Chỉ chấp nhận phương thức POST' });
+  // Chấp nhận cả GET và POST để các dịch vụ Cron Đám Mây gọi được dễ dàng
+  if (req.method !== 'POST' && req.method !== 'GET') {
+    return res.status(405).json({ error: 'Chỉ chấp nhận phương thức GET hoặc POST' });
   }
 
   const token = process.env.GH_PAT;
@@ -21,7 +22,6 @@ export default async function handler(req, res) {
   const workflow_id = 'scrape.yml';
 
   try {
-    // Kích hoạt chế độ status_only (chỉ cào trạng thái ngày hiện tại, bỏ qua chuyến đã Departed/Landed)
     const ghResponse = await fetch(`https://api.github.com/repos/${owner}/${repo}/actions/workflows/${workflow_id}/dispatches`, {
       method: 'POST',
       headers: {
