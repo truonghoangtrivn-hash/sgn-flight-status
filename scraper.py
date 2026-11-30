@@ -50,7 +50,6 @@ def _is_valid_dir_remark(rem, s_dir):
             if k in ru: return False
     return True
 
-# HÀM LƯU LỊCH SỬ THAY ĐỔI KÈM MỐC THỜI GIAN
 def _track_hist_with_time(old_item, new_item, field_name, hist_key, empty_vals, now_time_str):
     old_val = (old_item.get(field_name) or "").strip()
     new_val = (new_item.get(field_name) or "").strip()
@@ -142,8 +141,10 @@ def _0x11(e_s, s_s):
     except Exception:
         return True
 
+# BẮT ĐỒNG THỜI CẢ SỐ HIỆU TÀU BAY (EQUIPMENT) VÀ MÁY BAY ĐANG BAY VỀ SGN
 def _0x12():
-    m = {}
+    ab_map = {}
+    eq_map = {}
     hdr = {"User-Agent": _CFG["ua"], "Accept": "application/json", "Origin": _CFG["orig"], "Referer": _CFG["ref"]}
     for u in [_CFG["feed_a"], _CFG["feed_b"]]:
         try:
@@ -153,18 +154,28 @@ def _0x12():
                     data = json.loads(r.read().decode("utf-8"))
                     for fid, inf in data.items():
                         if not isinstance(inf, list) or len(inf) < 15: continue
+                        orig = str(inf[11] or "").upper().strip()
                         dst = str(inf[12] or "").upper().strip()
                         gnd = inf[14]
                         alt = inf[4] if isinstance(inf[4], (int, float)) else 0
-                        if gnd == 1 and alt <= 0: continue
-                        if dst and dst != "SGN": continue
                         ia = str(inf[13] or "").upper().replace(" ", "").strip()
                         cs = str(inf[16] or "").upper().replace(" ", "").strip() if len(inf) > 16 else ""
                         vn = ia if ia.startswith("VN") else (cs.replace("HVN", "VN", 1) if cs.startswith("HVN") else "")
-                        if vn: m[vn] = fid
+                        if not vn: continue
+
+                        # Bắt số đăng bạ tàu bay (Equipment, ví dụ VN-A890) cho mọi chuyến bay đi/đến SGN
+                        reg = str(inf[9] or "").strip().upper()
+                        model = str(inf[8] or "").strip().upper()
+                        if reg and (orig == "SGN" or dst == "SGN"):
+                            eq_map[vn] = {"reg": reg, "model": model}
+
+                        # Bắt máy bay đang bay đến SGN cho luồng Live ETA
+                        if not (gnd == 1 and alt <= 0):
+                            if not dst or dst == "SGN":
+                                ab_map[vn] = fid
         except Exception:
             pass
-    return m
+    return ab_map, eq_map
 
 def _0x13(fno):
     c = fno.replace(" ", "").upper()
@@ -357,7 +368,6 @@ def _0x20(d, res_map, tz, is_st=False):
             if k in flook:
                 nf = flook[k]
 
-                # GHI NHẬN LỊCH SỬ THAY ĐỔI STD/STA, ETD/ETA, GATE, BELT
                 _track_hist_with_time(it, nf, "scheduled", "h_sched", ["--:--", "--", ""], now_hm)
                 _track_hist_with_time(it, nf, "estimated", "h_est", ["--:--", "--", ""], now_hm)
                 if sd == "Departure":
@@ -374,7 +384,6 @@ def _0x20(d, res_map, tz, is_st=False):
 
                 nrem = (nf.get("remarks") or "Normal").strip()
 
-                # GHI NHẬN LỊCH SỬ CHUYỂN TRẠNG THÁI STATUS
                 if sd == "Departure" and nrem != "Normal":
                     _track_hist_with_time(it, nf, "remarks", "h_status", ["Normal", ""], now_hm)
 
@@ -413,7 +422,6 @@ def _0x20(d, res_map, tz, is_st=False):
                 if sd == "Arrival":
                     _track_hist_with_time(old_it, f, "belt", "h_belt", ["--", ""], now_hm)
 
-            # SỬA DỨT ĐIỂM: Giữ nguyên trạng thái thực tế của các chuyến (+1) trước 03:30 sáng của ngày mai!
             if is_fut and not (d == (n_vn + timedelta(days=1)).strftime("%Y-%m-%d") and sch < "03:30"):
                 f["remarks"] = _0x19(f.get("remarks"), sd)
             else:
@@ -429,7 +437,7 @@ def _0x20(d, res_map, tz, is_st=False):
 
 def _0x21(n_vn):
     cut = (n_vn - timedelta(days=7)).strftime("%Y-%m-%d")
-    for br in [_CFG["b_ds"], _CFG["b_eta"], _CFG["b_ls"], "live_deltas"]:
+    for br in [_CFG["b_ds"], _CFG["b_eta"], _CFG["b_ls"], "live_deltas", "live_equipments"]:
         try:
             ak = db.reference(br).get(shallow=True)
             if isinstance(ak, dict):
@@ -439,11 +447,14 @@ def _0x21(n_vn):
         except Exception:
             pass
 
+# QUÉT RADAR: LẤY CẢ LIVE ETA VÀ SỐ HIỆU TÀU BAY (EQUIPMENT)
 def _0x22(t_dates, n_vn):
     print(f"[SYS-CORE] Telemetry vectors scan initiated at {n_vn.strftime('%H:%M:%S')}")
     t_str = n_vn.strftime("%Y-%m-%d")
     tm_str = (n_vn + timedelta(days=1)).strftime("%Y-%m-%d")
-    ab_map = _0x12()
+    ab_map, eq_map = _0x12()
+    print(f"[SYS-CORE] Active radars: {len(ab_map)} airborne, {len(eq_map)} aircraft equipments detected.")
+
     f_cache = {}
     if ab_map:
         with ThreadPoolExecutor(max_workers=6) as ex:
@@ -460,6 +471,15 @@ def _0x22(t_dates, n_vn):
     for d in t_dates:
         fl_list = _0x17(d)
         if not fl_list: continue
+
+        # 1. Lưu số hiệu Equipment (VN-Axxx) trực tiếp vào Firebase
+        if eq_map:
+            try:
+                db.reference(f"live_equipments/{d}").update(eq_map)
+            except Exception:
+                pass
+
+        # 2. Xử lý ETA Live
         eref = db.reference(f"{_CFG['b_eta']}/{d}")
         ex_e = eref.get()
         if not isinstance(ex_e, dict): ex_e = {}
@@ -477,7 +497,6 @@ def _0x22(t_dates, n_vn):
             if rm_cnt > 0:
                 eref.set(cl_e)
 
-            # SỬA DỨT ĐIỂM: TUYỆT ĐỐI KHÔNG RESET CÁC CHUYẾN (+1) TRƯỚC 03:30 SÁNG CỦA NGÀY MAI VỀ CHECK-IN OPEN!
             fx = False
             for f in fl_list:
                 if d == tm_str and (f.get("scheduled") or "") < "03:30":
@@ -775,6 +794,7 @@ async def _main():
                     _0x20(cd, rmap, tz, is_st=is_st)
             await br.close()
 
+        # Quét radar: bắt đồng thời cả Live ETA và Equipment cho toàn mạng bay VNA
         _0x22(s_dates + [tm_str], datetime.now(tz))
 
         if mode == "scheduled_auto":
