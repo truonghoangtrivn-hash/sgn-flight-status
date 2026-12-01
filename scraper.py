@@ -30,12 +30,16 @@ _CFG = json.loads(base64.b64decode(
     "bGlnaHQmcGFnZT0xJmxpbWl0PTUmcXVlcnk9IiwgInNyY191cmwiOiAiaHR0cHM6"
     "Ly93d3cudmlhZ3Mudm4vZW4tVVMvZmxpZ2h0LXNjaGVkdWxlcyIsICJzX29yaWci"
     "OiAiI2N0bDAwX21haW5Db250ZW50X2N0bDAwX2RkbE9yaWdpbmFsIiwgInNfc3Ru"
-    "IjogIiNjdGwwMF9tYWluQ29udGVudF9jdGwwMF9kZGxTdGF0aW9uIiwgInNfdHJw"
-    "IjogIiNjdGwwMF9tYWluQ29udGVudF9jdGwwMF9kZGxUcmlwIiwgInNfZHQiOiAi"
-    "I2N0bDAwX21haW5Db250ZW50X2N0bDAwX2RhdGV0aW1lcGlja2VyMSIsICJiX2Rz"
-    "IjogImRhaWx5X3NjaGVkdWxlcyIsICJiX2V0YSI6ICJmcjI0X2V0YXMiLCAiYl9s"
-    "cyI6ICJsaXZlX3N0YXR1c2VzIn0="
+    "IjogIiNjdGwwMF9tYWluQ250ZW50X2N0bDAwX2RkbFN0YXRpb24iLCAic190cnAi"
+    "OiAiI2N0bDAwX21haW5Db250ZW50X2N0bDAwX2RkbFRyaXAiLCAic19kdCI6ICIj"
+    "Y3RsMDBfbWFpbkNvbnRlbnRfY3RsMDBfZGF0ZXRpbWVwaWNrZXIxIiwgImJfZHMi"
+    "OiAiZGFpbHlfc2NoZWR1bGVzIiwgImJfZXRhIjogImZyMjRfZXRhcyIsICJiX2xz"
+    "IjogImxpdmVfc3RhdHVzZXMifQ=="
 ).decode("utf-8"))
+_CFG["s_stn"] = "#ctl00_mainContent_ctl00_ddlStation"
+
+# LƯU LỊCH SỬ CÁC NGÀY ĐÃ QUA TỐI ĐA 1095 NGÀY (3 NĂM)
+HISTORY_RETENTION_DAYS = 1095
 
 _DEP_ONLY_KW = ["DEPARTED", "BOARDING", "TAKE OFF", "CHECK-IN", "GATE CLOSED", "FINAL CALL"]
 _ARR_ONLY_KW = ["LANDED", "LANDING", "ARRIVED", "ARRIVAL", "APPROACH"]
@@ -357,7 +361,6 @@ def _0x20(d, res_map, tz, is_st=False):
             if k in flook:
                 nf = flook[k]
 
-                # GHI NHẬN LỊCH SỬ THAY ĐỔI STD/STA, ETD/ETA, GATE, BELT
                 _track_hist_with_time(it, nf, "scheduled", "h_sched", ["--:--", "--", ""], now_hm)
                 _track_hist_with_time(it, nf, "estimated", "h_est", ["--:--", "--", ""], now_hm)
                 if sd == "Departure":
@@ -374,8 +377,7 @@ def _0x20(d, res_map, tz, is_st=False):
 
                 nrem = (nf.get("remarks") or "Normal").strip()
 
-                # GHI NHẬN LỊCH SỬ CHUYỂN TRẠNG THÁI STATUS
-                if sd == "Departure" and nrem != "Normal":
+                if nrem != "Normal":
                     _track_hist_with_time(it, nf, "remarks", "h_status", ["Normal", ""], now_hm)
 
                 if _is_valid_dir_remark(nrem, sd):
@@ -408,12 +410,13 @@ def _0x20(d, res_map, tz, is_st=False):
                 _track_hist_with_time(old_it, f, "estimated", "h_est", ["--:--", "--", ""], now_hm)
                 if sd == "Departure":
                     _track_hist_with_time(old_it, f, "gate", "h_gate", ["--", ""], now_hm)
-                    if (f.get("remarks") or "Normal").strip() != "Normal":
-                        _track_hist_with_time(old_it, f, "remarks", "h_status", ["Normal", ""], now_hm)
                 if sd == "Arrival":
                     _track_hist_with_time(old_it, f, "belt", "h_belt", ["--", ""], now_hm)
+                if (f.get("remarks") or "Normal").strip() != "Normal":
+                    _track_hist_with_time(old_it, f, "remarks", "h_status", ["Normal", ""], now_hm)
+                if old_it.get("live_eta"):
+                    f["live_eta"] = old_it["live_eta"]
 
-            # SỬA DỨT ĐIỂM: Giữ nguyên trạng thái thực tế của các chuyến (+1) trước 03:30 sáng của ngày mai!
             if is_fut and not (d == (n_vn + timedelta(days=1)).strftime("%Y-%m-%d") and sch < "03:30"):
                 f["remarks"] = _0x19(f.get("remarks"), sd)
             else:
@@ -428,7 +431,7 @@ def _0x20(d, res_map, tz, is_st=False):
     print(f"[SYS-CORE] Full sync [{d}]: {len(fin)} total records.")
 
 def _0x21(n_vn):
-    cut = (n_vn - timedelta(days=7)).strftime("%Y-%m-%d")
+    cut = (n_vn - timedelta(days=HISTORY_RETENTION_DAYS)).strftime("%Y-%m-%d")
     for br in [_CFG["b_ds"], _CFG["b_eta"], _CFG["b_ls"], "live_deltas"]:
         try:
             ak = db.reference(br).get(shallow=True)
@@ -477,7 +480,6 @@ def _0x22(t_dates, n_vn):
             if rm_cnt > 0:
                 eref.set(cl_e)
 
-            # SỬA DỨT ĐIỂM: TUYỆT ĐỐI KHÔNG RESET CÁC CHUYẾN (+1) TRƯỚC 03:30 SÁNG CỦA NGÀY MAI VỀ CHECK-IN OPEN!
             fx = False
             for f in fl_list:
                 if d == tm_str and (f.get("scheduled") or "") < "03:30":
@@ -531,6 +533,19 @@ def _0x22(t_dates, n_vn):
 
         if batch_etas:
             eref.update(batch_etas)
+            # Ghi nhớ luôn live_eta vào từng chuyến bay trong daily_schedules để tra cứu ngày cũ vẫn còn nguyên
+            ds_changed = False
+            for f in fl_list:
+                if f.get("direction") == "Arrival":
+                    fn = (f.get("flight_no") or "").replace(" ", "").upper()
+                    if fn in batch_etas and f.get("live_eta") != batch_etas[fn]:
+                        f["live_eta"] = batch_etas[fn]
+                        ds_changed = True
+            if ds_changed:
+                try:
+                    db.reference(f"{_CFG['b_ds']}/{d}/flights").set(fl_list)
+                except Exception:
+                    pass
         print(f"[SYS-CORE] Vector node [{d}] synced: {len(batch_etas)} active.")
 
 async def _0x23(page, sel, val):
@@ -545,10 +560,6 @@ async def _0x23(page, sel, val):
 async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
     s_o, s_s, s_t, s_d = _CFG["s_orig"], _CFG["s_stn"], _CFG["s_trp"], _CFG["s_dt"]
     tm_str = (n_vn + timedelta(days=1)).strftime("%Y-%m-%d")
-
-    stop_hhmm = "23:59"
-    if is_st and c_date == tm_str:
-        stop_hhmm = "03:30"
 
     for attempt in range(2):
         ctx = await browser.new_context(user_agent=_CFG["ua"], viewport={"width": 1440, "height": 900})
@@ -658,7 +669,6 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                     if not _is_valid_dir_remark(rm, sec["dt"]):
                         continue
 
-                    du = sec["dt"].upper()
                     sc = cmap.get("scheduled", "--:--")
                     est_t = cmap.get("estimated", sc)
 
