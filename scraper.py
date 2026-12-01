@@ -30,16 +30,12 @@ _CFG = json.loads(base64.b64decode(
     "bGlnaHQmcGFnZT0xJmxpbWl0PTUmcXVlcnk9IiwgInNyY191cmwiOiAiaHR0cHM6"
     "Ly93d3cudmlhZ3Mudm4vZW4tVVMvZmxpZ2h0LXNjaGVkdWxlcyIsICJzX29yaWci"
     "OiAiI2N0bDAwX21haW5Db250ZW50X2N0bDAwX2RkbE9yaWdpbmFsIiwgInNfc3Ru"
-    "IjogIiNjdGwwMF9tYWluQ250ZW50X2N0bDAwX2RkbFN0YXRpb24iLCAic190cnAi"
-    "OiAiI2N0bDAwX21haW5Db250ZW50X2N0bDAwX2RkbFRyaXAiLCAic19kdCI6ICIj"
-    "Y3RsMDBfbWFpbkNvbnRlbnRfY3RsMDBfZGF0ZXRpbWVwaWNrZXIxIiwgImJfZHMi"
-    "OiAiZGFpbHlfc2NoZWR1bGVzIiwgImJfZXRhIjogImZyMjRfZXRhcyIsICJiX2xz"
-    "IjogImxpdmVfc3RhdHVzZXMifQ=="
+    "IjogIiNjdGwwMF9tYWluQ29udGVudF9jdGwwMF9kZGxTdGF0aW9uIiwgInNfdHJw"
+    "IjogIiNjdGwwMF9tYWluQ29udGVudF9jdGwwMF9kZGxUcmlwIiwgInNfZHQiOiAi"
+    "I2N0bDAwX21haW5Db250ZW50X2N0bDAwX2RhdGV0aW1lcGlja2VyMSIsICJiX2Rz"
+    "IjogImRhaWx5X3NjaGVkdWxlcyIsICJiX2V0YSI6ICJmcjI0X2V0YXMiLCAiYl9s"
+    "cyI6ICJsaXZlX3N0YXR1c2VzIn0="
 ).decode("utf-8"))
-_CFG["s_stn"] = "#ctl00_mainContent_ctl00_ddlStation"
-
-# LƯU LỊCH SỬ CÁC NGÀY ĐÃ QUA TỐI ĐA 1095 NGÀY (3 NĂM)
-HISTORY_RETENTION_DAYS = 1095
 
 _DEP_ONLY_KW = ["DEPARTED", "BOARDING", "TAKE OFF", "CHECK-IN", "GATE CLOSED", "FINAL CALL"]
 _ARR_ONLY_KW = ["LANDED", "LANDING", "ARRIVED", "ARRIVAL", "APPROACH"]
@@ -80,22 +76,6 @@ def _track_hist_with_time(old_item, new_item, field_name, hist_key, empty_vals, 
     if hist and len(hist) > 1:
         new_item[hist_key] = hist
         old_item[hist_key] = hist
-
-def _is_in_priority_window(c_date, sched_str, est_str, n_vn, tz):
-    now_mins = n_vn.hour * 60 + n_vn.minute
-    for t_s in [sched_str, est_str]:
-        if t_s and re.match(r"^\d{2}:\d{2}$", t_s):
-            try:
-                h, m = map(int, t_s.split(":"))
-                f_mins = h * 60 + m
-                diff = abs(f_mins - now_mins)
-                if diff > 720:
-                    diff = 1440 - diff
-                if diff <= 90:
-                    return True
-            except Exception:
-                pass
-    return False
 
 def _0x10():
     sa = os.environ.get("FIREBASE_SERVICE_ACCOUNT")
@@ -377,7 +357,7 @@ def _0x20(d, res_map, tz, is_st=False):
 
                 nrem = (nf.get("remarks") or "Normal").strip()
 
-                if nrem != "Normal":
+                if sd == "Departure" and nrem != "Normal":
                     _track_hist_with_time(it, nf, "remarks", "h_status", ["Normal", ""], now_hm)
 
                 if _is_valid_dir_remark(nrem, sd):
@@ -410,12 +390,10 @@ def _0x20(d, res_map, tz, is_st=False):
                 _track_hist_with_time(old_it, f, "estimated", "h_est", ["--:--", "--", ""], now_hm)
                 if sd == "Departure":
                     _track_hist_with_time(old_it, f, "gate", "h_gate", ["--", ""], now_hm)
+                    if (f.get("remarks") or "Normal").strip() != "Normal":
+                        _track_hist_with_time(old_it, f, "remarks", "h_status", ["Normal", ""], now_hm)
                 if sd == "Arrival":
                     _track_hist_with_time(old_it, f, "belt", "h_belt", ["--", ""], now_hm)
-                if (f.get("remarks") or "Normal").strip() != "Normal":
-                    _track_hist_with_time(old_it, f, "remarks", "h_status", ["Normal", ""], now_hm)
-                if old_it.get("live_eta"):
-                    f["live_eta"] = old_it["live_eta"]
 
             if is_fut and not (d == (n_vn + timedelta(days=1)).strftime("%Y-%m-%d") and sch < "03:30"):
                 f["remarks"] = _0x19(f.get("remarks"), sd)
@@ -431,7 +409,7 @@ def _0x20(d, res_map, tz, is_st=False):
     print(f"[SYS-CORE] Full sync [{d}]: {len(fin)} total records.")
 
 def _0x21(n_vn):
-    cut = (n_vn - timedelta(days=HISTORY_RETENTION_DAYS)).strftime("%Y-%m-%d")
+    cut = (n_vn - timedelta(days=7)).strftime("%Y-%m-%d")
     for br in [_CFG["b_ds"], _CFG["b_eta"], _CFG["b_ls"], "live_deltas"]:
         try:
             ak = db.reference(br).get(shallow=True)
@@ -533,19 +511,6 @@ def _0x22(t_dates, n_vn):
 
         if batch_etas:
             eref.update(batch_etas)
-            # Ghi nhớ luôn live_eta vào từng chuyến bay trong daily_schedules để tra cứu ngày cũ vẫn còn nguyên
-            ds_changed = False
-            for f in fl_list:
-                if f.get("direction") == "Arrival":
-                    fn = (f.get("flight_no") or "").replace(" ", "").upper()
-                    if fn in batch_etas and f.get("live_eta") != batch_etas[fn]:
-                        f["live_eta"] = batch_etas[fn]
-                        ds_changed = True
-            if ds_changed:
-                try:
-                    db.reference(f"{_CFG['b_ds']}/{d}/flights").set(fl_list)
-                except Exception:
-                    pass
         print(f"[SYS-CORE] Vector node [{d}] synced: {len(batch_etas)} active.")
 
 async def _0x23(page, sel, val):
@@ -553,13 +518,25 @@ async def _0x23(page, sel, val):
     try:
         async with page.expect_response(lambda r: "flight-schedules" in r.url and r.request.method == "POST", timeout=12000):
             await page.select_option(sel, value=val)
-        await asyncio.sleep(0.8)
+        await asyncio.sleep(0.7)
     except Exception:
-        await asyncio.sleep(1.0)
+        await asyncio.sleep(0.9)
 
 async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
     s_o, s_s, s_t, s_d = _CFG["s_orig"], _CFG["s_stn"], _CFG["s_trp"], _CFG["s_dt"]
     tm_str = (n_vn + timedelta(days=1)).strftime("%Y-%m-%d")
+
+    # DỪNG CUỘN THÔNG MINH (SMART STOP):
+    # - Với ngày mai (tm_str): Chỉ lấy các chuyến rạng sáng đến 03:30 là dừng ngay.
+    # - Với hôm nay (t_str) trong chế độ status_only: Quét từ đầu ngày đến (Giờ hiện tại + 2 tiếng) là dừng ngay!
+    stop_hhmm = "23:59"
+    if is_st:
+        if c_date == tm_str:
+            stop_hhmm = "03:30"
+        elif c_date == t_str:
+            stop_dt = n_vn + timedelta(hours=2)
+            if stop_dt.strftime("%Y-%m-%d") == t_str:
+                stop_hhmm = stop_dt.strftime("%H:%M")
 
     for attempt in range(2):
         ctx = await browser.new_context(user_agent=_CFG["ua"], viewport={"width": 1440, "height": 900})
@@ -567,7 +544,7 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
         try:
             await page.goto(_CFG["src_url"], wait_until="domcontentloaded", timeout=40000)
             await page.wait_for_selector(s_o, state="attached", timeout=25000)
-            await asyncio.sleep(0.6)
+            await asyncio.sleep(0.5)
 
             await page.evaluate(f"""(td) => {{
                 const inp = document.querySelector('{s_d}, [name$="datetimepicker1"]');
@@ -583,6 +560,10 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                 await _0x23(page, s_s, sec["s"])
             if sec["t"] != "D":
                 await _0x23(page, s_t, sec["t"])
+            elif c_date != t_str and sec["s"] == "DOM":
+                # Đảm bảo bảng DOM-DEP của ngày mai thực hiện PostBack tải đúng ngày mai
+                await _0x23(page, s_t, "A")
+                await _0x23(page, s_t, "D")
 
             for _ in range(2):
                 header_text = await page.evaluate("""() => {
@@ -598,7 +579,7 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
 
             lc = 0
             while True:
-                if is_st and c_date == tm_str:
+                if is_st and stop_hhmm != "23:59":
                     last_t = await page.evaluate("""() => {
                         const table = document.querySelector('.c-table1 table');
                         if (!table) return '';
@@ -607,11 +588,14 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                         const td = rows[rows.length - 1].querySelector('td');
                         return td ? td.innerText.trim() : '';
                     }""")
-                    if re.match(r"^\d{2}:\d{2}$", last_t) and last_t >= "03:30":
-                        break
+                    if re.match(r"^\d{2}:\d{2}$", last_t):
+                        if c_date == tm_str and last_t >= "03:30":
+                            break
+                        elif c_date == t_str and lc >= 1 and last_t >= stop_hhmm and last_t >= "04:00":
+                            break
 
                 await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-                await asyncio.sleep(0.3)
+                await asyncio.sleep(0.25)
 
                 btn = page.locator(".c-btn1:not(.hidden):visible, span.c-btn1:not(.hidden):visible")
                 if await btn.count() > 0 and await btn.first.is_visible():
@@ -621,7 +605,7 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                         await btn.first.scroll_into_view_if_needed()
                         await btn.first.click(timeout=2500)
                         for _ in range(12):
-                            await asyncio.sleep(0.2)
+                            await asyncio.sleep(0.18)
                             if await page.locator(".c-table1 table tbody tr").count() > prc:
                                 break
                     except Exception:
@@ -669,6 +653,7 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                     if not _is_valid_dir_remark(rm, sec["dt"]):
                         continue
 
+                    du = sec["dt"].upper()
                     sc = cmap.get("scheduled", "--:--")
                     est_t = cmap.get("estimated", sc)
 
@@ -719,6 +704,7 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
     return (sec["dt"], sec["ft"]), []
 
 async def _main():
+    job_start_t = time.time()
     _0x10()
     tz = pytz.timezone("Asia/Ho_Chi_Minh")
     n_vn = datetime.now(tz)
@@ -777,15 +763,33 @@ async def _main():
 
         async with async_playwright() as p:
             br = await p.chromium.launch(headless=True)
+
+            # VÒNG 1 (PASS 1): QUÉT NGAY LẬP TỨC
             for cd in s_dates:
                 cls = _0x18(cd) if cd <= t_str else {}
                 res = await asyncio.gather(*[_0x24(br, cd, sc, t_str, n_vn, tz, is_st, cls) for sc in secs])
                 rmap = {k: fl for k, fl in res if fl}
                 if rmap:
                     _0x20(cd, rmap, tz, is_st=is_st)
-            await br.close()
 
-        _0x22(s_dates + [tm_str], datetime.now(tz))
+            # QUÉT FR24 LIVE
+            _0x22(s_dates + [tm_str], datetime.now(tz))
+
+            # VÒNG 2 (PASS 2 - QUÉT KÉP THÔNG MINH CÓ KHÓA THỜI GIAN AN TOÀN):
+            # Nếu đang ở chế độ status_only và Vòng 1 hoàn tất nhanh (< 38 giây),
+            # tận dụng trình duyệt đang mở sẵn, nghỉ 18 giây rồi quét thêm Vòng 2 để bắt sát từng giây chuyển trạng thái!
+            elapsed_pass1 = time.time() - job_start_t
+            if is_st and elapsed_pass1 < 38.0:
+                print(f"[SYS-CORE] Pass 1 finished in {round(elapsed_pass1, 1)}s. Waiting 18s for Pass 2...")
+                await asyncio.sleep(18.0)
+                n_vn_p2 = datetime.now(tz)
+                cls_p2 = _0x18(t_str)
+                res_p2 = await asyncio.gather(*[_0x24(br, t_str, sc, t_str, n_vn_p2, tz, True, cls_p2) for sc in secs])
+                rmap_p2 = {k: fl for k, fl in res_p2 if fl}
+                if rmap_p2:
+                    _0x20(t_str, rmap_p2, tz, is_st=True)
+
+            await br.close()
 
         if mode == "scheduled_auto":
             _0x21(n_vn)
@@ -793,7 +797,8 @@ async def _main():
         else:
             _set_system_lock(False, mode, is_full_done=False)
 
-        print(f"[SYS-CORE] Execution cycle [{mode}] completed.")
+        total_elapsed = round(time.time() - job_start_t, 1)
+        print(f"[SYS-CORE] Execution cycle [{mode}] completed in {total_elapsed}s.")
     except Exception:
         _set_system_lock(False, mode)
         raise
