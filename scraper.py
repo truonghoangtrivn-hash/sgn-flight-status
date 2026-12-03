@@ -50,7 +50,7 @@ def _is_valid_dir_remark(rem, s_dir):
             if k in ru: return False
     return True
 
-# HÀM LƯU LỊCH SỬ THAY ĐỔI KÈM MỐC THỜI GIAN
+# HÀM LƯU LỊCH SỬ THAY ĐỔI KÈM MỐC THỜI GIAN (GIỜ + NGÀY)
 def _track_hist_with_time(old_item, new_item, field_name, hist_key, empty_vals, now_time_str):
     old_val = (old_item.get(field_name) or "").strip()
     new_val = (new_item.get(field_name) or "").strip()
@@ -319,7 +319,7 @@ def _0x20(d, res_map, tz, is_st=False):
 
     n_vn = datetime.now(tz)
     t_str = n_vn.strftime("%Y-%m-%d")
-    now_hm = n_vn.strftime("%H:%M")
+    now_hm = n_vn.strftime("%H:%M %d/%m")
     is_fut = (d > t_str)
 
     if is_st:
@@ -407,7 +407,6 @@ def _0x20(d, res_map, tz, is_st=False):
     if st_up:
         ls_ref.update(st_up)
     print(f"[SYS-CORE] Full sync [{d}]: {len(fin)} total records.")
-
 def _0x21(n_vn):
     cut = (n_vn - timedelta(days=7)).strftime("%Y-%m-%d")
     for br in [_CFG["b_ds"], _CFG["b_eta"], _CFG["b_ls"], "live_deltas"]:
@@ -719,7 +718,7 @@ async def _main():
     t_dates = [y_str, t_str, tm_str, da_str] if is_overnight_shift else [t_str, tm_str, da_str]
     raw_mode = os.environ.get("SCRAPE_MODE", "auto_offline")
 
-    if raw_mode == "auto_offline":
+    if raw_mode in ("auto_offline", "status_only"):
         mode = "scheduled_auto" if _should_run_full_3days() else "status_only"
     else:
         mode = raw_mode
@@ -772,8 +771,8 @@ async def _main():
                 if rmap:
                     _0x20(cd, rmap, tz, is_st=is_st)
 
-            # QUÉT FR24 LIVE
-            _0x22(s_dates + [tm_str], datetime.now(tz))
+            # QUÉT FR24 LIVE (khử trùng lặp ngày)
+            _0x22(list(dict.fromkeys(s_dates + [tm_str])), datetime.now(tz))
 
             # VÒNG 2 (PASS 2 - QUÉT KÉP THÔNG MINH CÓ KHÓA THỜI GIAN AN TOÀN):
             # Nếu đang ở chế độ status_only và Vòng 1 hoàn tất nhanh (< 38 giây),
