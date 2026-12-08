@@ -39,6 +39,15 @@ _CFG = json.loads(base64.b64decode(
 
 _DEP_ONLY_KW = ["DEPARTED", "BOARDING", "TAKE OFF", "CHECK-IN", "GATE CLOSED", "FINAL CALL"]
 _ARR_ONLY_KW = ["LANDED", "LANDING", "ARRIVED", "ARRIVAL", "APPROACH"]
+_INVALID_SGN_ROUTES = {"HO CHI MINH", "HO CHI MINH CITY", "TP HO CHI MINH", "SGN", "TAN SON NHAT"}
+
+def _is_valid_sgn_route(rt):
+    ru = (rt or "").strip().upper()
+    if not ru or ru == "--":
+        return False
+    if ru in _INVALID_SGN_ROUTES or "HO CHI MINH" in ru or "TAN SON NHAT" in ru:
+        return False
+    return True
 
 def _is_valid_dir_remark(rem, s_dir):
     ru = (rem or "").upper()
@@ -303,7 +312,7 @@ def _0x20(d, res_map, tz, is_st=False):
         fn = (it.get("flight_no") or "").replace(" ", "").upper()
         rt = (it.get("route") or it.get("destination_or_from") or "").strip()
         rm = it.get("remarks", "Normal")
-        if not fn or not rt or rt == "--":
+        if not fn or not _is_valid_sgn_route(rt):
             continue
         if not _is_valid_dir_remark(rm, sd):
             continue
@@ -328,8 +337,9 @@ def _0x20(d, res_map, tz, is_st=False):
         for (sd, st), fl in res_map.items():
             for f in fl:
                 fn = (f.get("flight_no") or "").replace(" ", "").upper()
+                rt = (f.get("route") or f.get("destination_or_from") or "").strip()
                 rm = (f.get("remarks") or "Normal").strip()
-                if fn and _is_valid_dir_remark(rm, sd):
+                if fn and _is_valid_sgn_route(rt) and _is_valid_dir_remark(rm, sd):
                     flook[(sd, st, fn)] = f
                     st_up[fn] = rm
 
@@ -379,8 +389,9 @@ def _0x20(d, res_map, tz, is_st=False):
     for (sd, st), fl in res_map.items():
         for f in fl:
             fn = (f.get("flight_no") or "").replace(" ", "").upper()
+            rt = (f.get("route") or f.get("destination_or_from") or "").strip()
             sch = f.get("scheduled", "--:--")
-            if not _is_valid_dir_remark(f.get("remarks"), sd):
+            if not _is_valid_sgn_route(rt) or not _is_valid_dir_remark(f.get("remarks"), sd):
                 continue
 
             k = (sd, st, fn)
@@ -407,7 +418,7 @@ def _0x20(d, res_map, tz, is_st=False):
     if st_up:
         ls_ref.update(st_up)
     print(f"[SYS-CORE] Full sync [{d}]: {len(fin)} total records.")
-def _0x21(n_vn):
+    def _0x21(n_vn):
     cut = (n_vn - timedelta(days=7)).strftime("%Y-%m-%d")
     for br in [_CFG["b_ds"], _CFG["b_eta"], _CFG["b_ls"], "live_deltas"]:
         try:
@@ -515,19 +526,28 @@ def _0x22(t_dates, n_vn):
 async def _0x23(page, sel, val):
     await page.wait_for_selector(sel, state="attached", timeout=20000)
     try:
-        async with page.expect_response(lambda r: "flight-schedules" in r.url and r.request.method == "POST", timeout=12000):
+        async with page.expect_response(lambda r: "flight-schedules" in r.url and r.request.method == "POST", timeout=15000):
             await page.select_option(sel, value=val)
-        await asyncio.sleep(0.7)
     except Exception:
-        await asyncio.sleep(0.9)
+        pass
+    # Đợi ASP.NET UpdatePanel hoàn tất tải lại DOM trước khi thực hiện thao tác kế tiếp
+    for _ in range(25):
+        await asyncio.sleep(0.25)
+        try:
+            busy = await page.evaluate("""() => {
+                const prm = window.Sys && window.Sys.WebForms && window.Sys.WebForms.PageRequestManager && window.Sys.WebForms.PageRequestManager.getInstance();
+                return prm ? prm.get_isInAsyncPostBack() : false;
+            }""")
+            if not busy:
+                break
+        except Exception:
+            break
+    await asyncio.sleep(0.35)
 
 async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
     s_o, s_s, s_t, s_d = _CFG["s_orig"], _CFG["s_stn"], _CFG["s_trp"], _CFG["s_dt"]
     tm_str = (n_vn + timedelta(days=1)).strftime("%Y-%m-%d")
 
-    # DỪNG CUỘN THÔNG MINH (SMART STOP):
-    # - Với ngày mai (tm_str): Chỉ lấy các chuyến rạng sáng đến 03:30 là dừng ngay.
-    # - Với hôm nay (t_str) trong chế độ status_only: Quét từ đầu ngày đến (Giờ hiện tại + 2 tiếng) là dừng ngay!
     stop_hhmm = "23:59"
     if is_st:
         if c_date == tm_str:
@@ -537,7 +557,7 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
             if stop_dt.strftime("%Y-%m-%d") == t_str:
                 stop_hhmm = stop_dt.strftime("%H:%M")
 
-    for attempt in range(2):
+    for attempt in range(3):
         ctx = await browser.new_context(user_agent=_CFG["ua"], viewport={"width": 1440, "height": 900})
         page = await ctx.new_page()
         try:
@@ -552,7 +572,7 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                     inp.dispatchEvent(new Event('change', {{ bubbles: true }}));
                 }}
             }}""", c_date)
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(0.3)
 
             await _0x23(page, s_o, "SGN")
             if sec["s"] != "DOM":
@@ -560,21 +580,50 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
             if sec["t"] != "D":
                 await _0x23(page, s_t, sec["t"])
             elif c_date != t_str and sec["s"] == "DOM":
-                # Đảm bảo bảng DOM-DEP của ngày mai thực hiện PostBack tải đúng ngày mai
                 await _0x23(page, s_t, "A")
                 await _0x23(page, s_t, "D")
 
-            for _ in range(2):
-                header_text = await page.evaluate("""() => {
-                    const ths = Array.from(document.querySelectorAll('.c-table1 table thead tr th'));
-                    return ths.map(th => th.innerText.trim().toLowerCase()).join(' ');
-                }""")
-                if sec["dt"] == "Arrival" and "destination" in header_text and "from" not in header_text:
-                    await _0x23(page, s_t, "A")
-                elif sec["dt"] == "Departure" and "from" in header_text and "destination" not in header_text:
-                    await _0x23(page, s_t, "D")
-                else:
-                    break
+            # LỚP BẢO VỆ 1: Xác nhận trực tiếp trạng thái thực của cả 4 ô lọc & tiêu đề bảng trên trang VIAGS
+            for _ in range(3):
+                st_chk = await page.evaluate(f"""() => {{
+                    const prm = window.Sys && window.Sys.WebForms && window.Sys.WebForms.PageRequestManager && window.Sys.WebForms.PageRequestManager.getInstance();
+                    const busy = prm ? prm.get_isInAsyncPostBack() : false;
+                    const o = document.querySelector('{s_o}');
+                    const s = document.querySelector('{s_s}');
+                    const t = document.querySelector('{s_t}');
+                    const d = document.querySelector('{s_d}, [name$="datetimepicker1"]');
+                    const ths = Array.from(document.querySelectorAll('.c-table1 table thead tr th')).map(th => th.innerText.trim().toLowerCase()).join(' ');
+                    return {{
+                        busy,
+                        orig: o ? o.value : '',
+                        stn: s ? s.value : '',
+                        trp: t ? t.value : '',
+                        dt: d ? d.value.trim() : '',
+                        hdr: ths
+                    }};
+                }}""")
+                if st_chk.get("busy"):
+                    await asyncio.sleep(0.8)
+                    continue
+                if st_chk.get("dt") and st_chk.get("dt") != c_date:
+                    await page.evaluate(f"""(td) => {{
+                        const inp = document.querySelector('{s_d}, [name$="datetimepicker1"]');
+                        if (inp) {{ inp.value = td; inp.dispatchEvent(new Event('change', {{ bubbles: true }})); }}
+                    }}""", c_date)
+                    await asyncio.sleep(0.4)
+                if st_chk.get("orig") != "SGN":
+                    await _0x23(page, s_o, "SGN")
+                    continue
+                if st_chk.get("stn") != sec["s"]:
+                    await _0x23(page, s_s, sec["s"])
+                    continue
+                hdr = st_chk.get("hdr") or ""
+                wrong_dir = (sec["dt"] == "Arrival" and "destination" in hdr and "from" not in hdr) or \
+                            (sec["dt"] == "Departure" and "from" in hdr and "destination" not in hdr)
+                if st_chk.get("trp") != sec["t"] or wrong_dir:
+                    await _0x23(page, s_t, sec["t"])
+                    continue
+                break
 
             lc = 0
             while True:
@@ -614,17 +663,35 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                 else:
                     break
 
-            tdata = await page.evaluate("""() => {
+            tdata = await page.evaluate(f"""() => {{
+                const o = document.querySelector('{s_o}');
+                const s = document.querySelector('{s_s}');
+                const t = document.querySelector('{s_t}');
                 const table = document.querySelector('.c-table1 table');
-                if (!table) return { headers: [], rows: [] };
+                if (!table) return {{ headers: [], rows: [], orig: '', stn: '', trp: '' }};
                 const ths = Array.from(table.querySelectorAll('thead tr th'));
                 const headers = ths.map(th => th.innerText.trim().toLowerCase());
                 const trs = Array.from(table.querySelectorAll('tbody tr'));
                 const rows = trs.map(tr => Array.from(tr.querySelectorAll('td')).map(td => td.innerText.trim()));
-                return { headers, rows };
-            }""")
+                return {{
+                    headers,
+                    rows,
+                    orig: o ? o.value : '',
+                    stn: s ? s.value : '',
+                    trp: t ? t.value : ''
+                }};
+            }}""")
+
+            # LỚP BẢO VỆ 2: Kiểm tra nguyên tử tại đúng thời điểm trích xuất bảng
+            if tdata.get("orig") != "SGN" or tdata.get("stn") != sec["s"] or tdata.get("trp") != sec["t"]:
+                raise ValueError(f"VIAGS_FILTER_MISMATCH({tdata.get('orig')}/{tdata.get('stn')}/{tdata.get('trp')})")
 
             hdrs = tdata.get("headers", [])
+            hdr_joined = " ".join(hdrs)
+            if (sec["dt"] == "Arrival" and "destination" in hdr_joined and "from" not in hdr_joined) or \
+               (sec["dt"] == "Departure" and "from" in hdr_joined and "destination" not in hdr_joined):
+                raise ValueError("VIAGS_HEADER_MISMATCH")
+
             rows = tdata.get("rows", [])
             s_fl = []
             instant_live_push = {}
@@ -646,13 +713,16 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                     rt = (cmap.get("destination", "") if sec["dt"] == "Departure" else cmap.get("from", "")).strip()
                     if not rt:
                         continue
+                    # LỚP BẢO VỆ 3: Nếu phát hiện chặng bay có điểm đến/đi là HO CHI MINH (tức bảng của HAN), hủy bỏ toàn bộ bảng sai ngay lập tức!
+                    if not _is_valid_sgn_route(rt):
+                        raise ValueError(f"WRONG_AIRPORT_DETECTED({rt})")
+
                     gt = (cmap.get("gate", "--") if sec["dt"] == "Departure" else "--") or "--"
                     bt = (cmap.get("baggage belts", cmap.get("belt", "--")) if sec["dt"] == "Arrival" else "--") or "--"
                     rm = cmap.get("remarks", "Normal").strip() or "Normal"
                     if not _is_valid_dir_remark(rm, sec["dt"]):
                         continue
 
-                    du = sec["dt"].upper()
                     sc = cmap.get("scheduled", "--:--")
                     est_t = cmap.get("estimated", sc)
 
@@ -696,10 +766,10 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
             await ctx.close()
             return (sec["dt"], sec["ft"]), s_fl
         except Exception as e:
-            print(f"[SYS-CORE] Warn [{sec['ft']}-{sec['dt']}] attempt {attempt+1}: {type(e).__name__}")
+            print(f"[SYS-CORE] Warn [{sec['ft']}-{sec['dt']}] attempt {attempt+1}: {type(e).__name__} ({e})")
             try: await ctx.close()
             except Exception: pass
-            await asyncio.sleep(1.0)
+            await asyncio.sleep(1.2)
     return (sec["dt"], sec["ft"]), []
 
 async def _main():
@@ -775,8 +845,6 @@ async def _main():
             _0x22(list(dict.fromkeys(s_dates + [tm_str])), datetime.now(tz))
 
             # VÒNG 2 (PASS 2 - QUÉT KÉP THÔNG MINH CÓ KHÓA THỜI GIAN AN TOÀN):
-            # Nếu đang ở chế độ status_only và Vòng 1 hoàn tất nhanh (< 38 giây),
-            # tận dụng trình duyệt đang mở sẵn, nghỉ 18 giây rồi quét thêm Vòng 2 để bắt sát từng giây chuyển trạng thái!
             elapsed_pass1 = time.time() - job_start_t
             if is_st and elapsed_pass1 < 38.0:
                 print(f"[SYS-CORE] Pass 1 finished in {round(elapsed_pass1, 1)}s. Waiting 18s for Pass 2...")
