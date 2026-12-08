@@ -59,29 +59,22 @@ def _is_valid_dir_remark(rem, s_dir):
             if k in ru: return False
     return True
 
-# HÀM LƯU LỊCH SỬ THAY ĐỔI KÈM MỐC THỜI GIAN (GIỜ + NGÀY)
 def _track_hist_with_time(old_item, new_item, field_name, hist_key, empty_vals, now_time_str):
     old_val = (old_item.get(field_name) or "").strip()
     new_val = (new_item.get(field_name) or "").strip()
     raw_hist = old_item.get(hist_key) or []
-
     hist = []
     for item in raw_hist:
         if isinstance(item, dict) and "val" in item:
             hist.append(item)
         elif isinstance(item, str) and item:
             hist.append({"val": item, "time": ""})
-
     if new_val and new_val not in empty_vals:
         if old_val and old_val not in empty_vals and old_val != new_val:
             if not hist:
-                hist = [
-                    {"val": old_val, "time": ""},
-                    {"val": new_val, "time": now_time_str}
-                ]
+                hist = [{"val": old_val, "time": ""}, {"val": new_val, "time": now_time_str}]
             elif hist[-1].get("val") != new_val:
                 hist.append({"val": new_val, "time": now_time_str})
-
     if hist and len(hist) > 1:
         new_item[hist_key] = hist
         old_item[hist_key] = hist
@@ -96,11 +89,7 @@ def _0x10():
 def _set_system_lock(is_running, mode_str, is_full_done=False):
     try:
         now_ms = int(time.time() * 1000)
-        payload = {
-            "running": is_running,
-            "mode": mode_str,
-            "updated_ms": now_ms
-        }
+        payload = {"running": is_running, "mode": mode_str, "updated_ms": now_ms}
         if is_running:
             payload["started_ms"] = now_ms
         else:
@@ -301,7 +290,6 @@ def _0x20(d, res_map, tz, is_st=False):
     ref = db.reference(f"{_CFG['b_ds']}/{d}")
     ex_d = ref.get()
     raw_ex_l = ex_d.get("flights", []) if (ex_d and isinstance(ex_d, dict)) else []
-
     ex_l = []
     seen_keys = set()
     ex_lookup = {}
@@ -312,9 +300,7 @@ def _0x20(d, res_map, tz, is_st=False):
         fn = (it.get("flight_no") or "").replace(" ", "").upper()
         rt = (it.get("route") or it.get("destination_or_from") or "").strip()
         rm = it.get("remarks", "Normal")
-        if not fn or not _is_valid_sgn_route(rt):
-            continue
-        if not _is_valid_dir_remark(rm, sd):
+        if not fn or not _is_valid_sgn_route(rt) or not _is_valid_dir_remark(rm, sd):
             continue
         k = (sd, st, fn, it.get("scheduled", ""))
         if k not in seen_keys:
@@ -323,9 +309,6 @@ def _0x20(d, res_map, tz, is_st=False):
             ex_lookup[(sd, st, fn)] = it
 
     ls_ref = db.reference(f"{_CFG['b_ls']}/{d}")
-    ls_map = ls_ref.get()
-    if not isinstance(ls_map, dict): ls_map = {}
-
     n_vn = datetime.now(tz)
     t_str = n_vn.strftime("%Y-%m-%d")
     now_hm = n_vn.strftime("%H:%M %d/%m")
@@ -342,7 +325,6 @@ def _0x20(d, res_map, tz, is_st=False):
                 if fn and _is_valid_sgn_route(rt) and _is_valid_dir_remark(rm, sd):
                     flook[(sd, st, fn)] = f
                     st_up[fn] = rm
-
         cnt = 0
         for it in ex_l:
             sd, st = it.get("direction"), it.get("flight_type")
@@ -350,37 +332,30 @@ def _0x20(d, res_map, tz, is_st=False):
             k = (sd, st, fn)
             if k in flook:
                 nf = flook[k]
-
                 _track_hist_with_time(it, nf, "scheduled", "h_sched", ["--:--", "--", ""], now_hm)
                 _track_hist_with_time(it, nf, "estimated", "h_est", ["--:--", "--", ""], now_hm)
                 if sd == "Departure":
                     _track_hist_with_time(it, nf, "gate", "h_gate", ["--", ""], now_hm)
                 if sd == "Arrival":
                     _track_hist_with_time(it, nf, "belt", "h_belt", ["--", ""], now_hm)
-
                 if nf.get("estimated") and nf.get("estimated") != "--:--":
                     it["estimated"] = nf["estimated"]
                 if sd == "Departure" and nf.get("gate") and nf.get("gate") != "--":
                     it["gate"] = nf["gate"]
                 if sd == "Arrival" and nf.get("belt") and nf.get("belt") != "--":
                     it["belt"] = nf["belt"]
-
                 nrem = (nf.get("remarks") or "Normal").strip()
-
                 if sd == "Departure" and nrem != "Normal":
                     _track_hist_with_time(it, nf, "remarks", "h_status", ["Normal", ""], now_hm)
-
                 if _is_valid_dir_remark(nrem, sd):
                     it["remarks"] = nrem
                     cnt += 1
-
         ref.set({"date": d, "flights": ex_l, "updated_at": n_vn.strftime("%Y-%m-%d %H:%M:%S")})
         if st_up and (not is_fut or d == (n_vn + timedelta(days=1)).strftime("%Y-%m-%d")):
             ls_ref.update(st_up)
         print(f"[SYS-CORE] Fast status sync [{d}]: {cnt} records updated.")
         return
 
-    # CHẾ ĐỘ FULL SYNC
     up_secs = set(res_map.keys())
     pres = [f for f in ex_l if (f.get("direction"), f.get("flight_type")) not in up_secs]
     c_new = []
@@ -393,7 +368,6 @@ def _0x20(d, res_map, tz, is_st=False):
             sch = f.get("scheduled", "--:--")
             if not _is_valid_sgn_route(rt) or not _is_valid_dir_remark(f.get("remarks"), sd):
                 continue
-
             k = (sd, st, fn)
             if k in ex_lookup:
                 old_it = ex_lookup[k]
@@ -405,7 +379,6 @@ def _0x20(d, res_map, tz, is_st=False):
                         _track_hist_with_time(old_it, f, "remarks", "h_status", ["Normal", ""], now_hm)
                 if sd == "Arrival":
                     _track_hist_with_time(old_it, f, "belt", "h_belt", ["--", ""], now_hm)
-
             if is_fut and not (d == (n_vn + timedelta(days=1)).strftime("%Y-%m-%d") and sch < "03:30"):
                 f["remarks"] = _0x19(f.get("remarks"), sd)
             else:
@@ -418,7 +391,8 @@ def _0x20(d, res_map, tz, is_st=False):
     if st_up:
         ls_ref.update(st_up)
     print(f"[SYS-CORE] Full sync [{d}]: {len(fin)} total records.")
-    def _0x21(n_vn):
+
+def _0x21(n_vn):
     cut = (n_vn - timedelta(days=7)).strftime("%Y-%m-%d")
     for br in [_CFG["b_ds"], _CFG["b_eta"], _CFG["b_ls"], "live_deltas"]:
         try:
@@ -467,7 +441,6 @@ def _0x22(t_dates, n_vn):
                         rm_cnt += 1
             if rm_cnt > 0:
                 eref.set(cl_e)
-
             fx = False
             for f in fl_list:
                 if d == tm_str and (f.get("scheduled") or "") < "03:30":
@@ -482,7 +455,6 @@ def _0x22(t_dates, n_vn):
 
         batch_etas = {}
         to_probe = {}
-
         for f in fl_list:
             if f.get("direction") == "Arrival":
                 fn = (f.get("flight_no") or "").replace(" ", "").upper()
@@ -491,7 +463,6 @@ def _0x22(t_dates, n_vn):
                 if "LANDED" in ru or "ARRIVED" in ru: continue
                 el, f_dt = _0x16(f, n_vn)
                 if not el or f_dt is None: continue
-
                 if fn in f_cache:
                     ev, l_adt = f_cache[fn]
                     if ev and ev != "--" and _0x11(ev, sta):
@@ -518,7 +489,6 @@ def _0x22(t_dates, n_vn):
                             batch_etas[fn] = ev
                     except Exception:
                         pass
-
         if batch_etas:
             eref.update(batch_etas)
         print(f"[SYS-CORE] Vector node [{d}] synced: {len(batch_etas)} active.")
@@ -530,7 +500,6 @@ async def _0x23(page, sel, val):
             await page.select_option(sel, value=val)
     except Exception:
         pass
-    # Đợi ASP.NET UpdatePanel hoàn tất tải lại DOM trước khi thực hiện thao tác kế tiếp
     for _ in range(25):
         await asyncio.sleep(0.25)
         try:
@@ -547,7 +516,6 @@ async def _0x23(page, sel, val):
 async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
     s_o, s_s, s_t, s_d = _CFG["s_orig"], _CFG["s_stn"], _CFG["s_trp"], _CFG["s_dt"]
     tm_str = (n_vn + timedelta(days=1)).strftime("%Y-%m-%d")
-
     stop_hhmm = "23:59"
     if is_st:
         if c_date == tm_str:
@@ -583,7 +551,6 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                 await _0x23(page, s_t, "A")
                 await _0x23(page, s_t, "D")
 
-            # LỚP BẢO VỆ 1: Xác nhận trực tiếp trạng thái thực của cả 4 ô lọc & tiêu đề bảng trên trang VIAGS
             for _ in range(3):
                 st_chk = await page.evaluate(f"""() => {{
                     const prm = window.Sys && window.Sys.WebForms && window.Sys.WebForms.PageRequestManager && window.Sys.WebForms.PageRequestManager.getInstance();
@@ -682,7 +649,6 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                 }};
             }}""")
 
-            # LỚP BẢO VỆ 2: Kiểm tra nguyên tử tại đúng thời điểm trích xuất bảng
             if tdata.get("orig") != "SGN" or tdata.get("stn") != sec["s"] or tdata.get("trp") != sec["t"]:
                 raise ValueError(f"VIAGS_FILTER_MISMATCH({tdata.get('orig')}/{tdata.get('stn')}/{tdata.get('trp')})")
 
@@ -713,7 +679,6 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
                     rt = (cmap.get("destination", "") if sec["dt"] == "Departure" else cmap.get("from", "")).strip()
                     if not rt:
                         continue
-                    # LỚP BẢO VỆ 3: Nếu phát hiện chặng bay có điểm đến/đi là HO CHI MINH (tức bảng của HAN), hủy bỏ toàn bộ bảng sai ngay lập tức!
                     if not _is_valid_sgn_route(rt):
                         raise ValueError(f"WRONG_AIRPORT_DETECTED({rt})")
 
@@ -725,9 +690,7 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
 
                     sc = cmap.get("scheduled", "--:--")
                     est_t = cmap.get("estimated", sc)
-
                     instant_live_push[fno] = rm
-
                     delta_payload = { "rem": rm, "est": est_t }
                     if sec["dt"] == "Departure" and gt != "--":
                         delta_payload["gate"] = gt
@@ -784,7 +747,6 @@ async def _main():
 
     is_overnight_shift = (n_vn.hour < 4)
     is_evening_shift = (n_vn.hour >= 16)
-    
     t_dates = [y_str, t_str, tm_str, da_str] if is_overnight_shift else [t_str, tm_str, da_str]
     raw_mode = os.environ.get("SCRAPE_MODE", "auto_offline")
 
@@ -832,8 +794,6 @@ async def _main():
 
         async with async_playwright() as p:
             br = await p.chromium.launch(headless=True)
-
-            # VÒNG 1 (PASS 1): QUÉT NGAY LẬP TỨC
             for cd in s_dates:
                 cls = _0x18(cd) if cd <= t_str else {}
                 res = await asyncio.gather(*[_0x24(br, cd, sc, t_str, n_vn, tz, is_st, cls) for sc in secs])
@@ -841,10 +801,8 @@ async def _main():
                 if rmap:
                     _0x20(cd, rmap, tz, is_st=is_st)
 
-            # QUÉT FR24 LIVE (khử trùng lặp ngày)
             _0x22(list(dict.fromkeys(s_dates + [tm_str])), datetime.now(tz))
 
-            # VÒNG 2 (PASS 2 - QUÉT KÉP THÔNG MINH CÓ KHÓA THỜI GIAN AN TOÀN):
             elapsed_pass1 = time.time() - job_start_t
             if is_st and elapsed_pass1 < 38.0:
                 print(f"[SYS-CORE] Pass 1 finished in {round(elapsed_pass1, 1)}s. Waiting 18s for Pass 2...")
