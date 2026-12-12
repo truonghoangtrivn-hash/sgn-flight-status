@@ -411,17 +411,7 @@ def _0x20(d, res_map, tz, is_st=False):
     if st_up:
         ls_ref.update(st_up)
     print(f"[SYS-CORE] Full sync [{d}]: {len(fin)} total records.")
-    def _0x21(n_vn):
-    cut = (n_vn - timedelta(days=7)).strftime("%Y-%m-%d")
-    for br in [_CFG["b_ds"], _CFG["b_eta"], _CFG["b_ls"], "live_deltas"]:
-        try:
-            ak = db.reference(br).get(shallow=True)
-            if isinstance(ak, dict):
-                for dk in list(ak.keys()):
-                    if dk < cut:
-                        db.reference(f"{br}/{dk}").delete()
-        except Exception:
-            pass
+def _0x21(n_vn): pass
 
 def _0x22(t_dates, n_vn):
     print(f"[SYS-CORE] Telemetry vectors scan initiated at {n_vn.strftime('%H:%M:%S')}")
