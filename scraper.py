@@ -59,29 +59,22 @@ def _is_valid_dir_remark(rem, s_dir):
             if k in ru: return False
     return True
 
-# HÀM LƯU LỊCH SỬ THAY ĐỔI KÈM MỐC THỜI GIAN (GIỜ + NGÀY)
 def _track_hist_with_time(old_item, new_item, field_name, hist_key, empty_vals, now_time_str):
     old_val = (old_item.get(field_name) or "").strip()
     new_val = (new_item.get(field_name) or "").strip()
     raw_hist = old_item.get(hist_key) or []
-
     hist = []
     for item in raw_hist:
         if isinstance(item, dict) and "val" in item:
             hist.append(item)
         elif isinstance(item, str) and item:
             hist.append({"val": item, "time": ""})
-
     if new_val and new_val not in empty_vals:
         if old_val and old_val not in empty_vals and old_val != new_val:
             if not hist:
-                hist = [
-                    {"val": old_val, "time": ""},
-                    {"val": new_val, "time": now_time_str}
-                ]
+                hist = [{"val": old_val, "time": ""}, {"val": new_val, "time": now_time_str}]
             elif hist[-1].get("val") != new_val:
                 hist.append({"val": new_val, "time": now_time_str})
-
     if hist and len(hist) > 1:
         new_item[hist_key] = hist
         old_item[hist_key] = hist
@@ -96,11 +89,7 @@ def _0x10():
 def _set_system_lock(is_running, mode_str, is_full_done=False):
     try:
         now_ms = int(time.time() * 1000)
-        payload = {
-            "running": is_running,
-            "mode": mode_str,
-            "updated_ms": now_ms
-        }
+        payload = {"running": is_running, "mode": mode_str, "updated_ms": now_ms}
         if is_running:
             payload["started_ms"] = now_ms
         else:
@@ -297,12 +286,10 @@ def _0x19(rem, s_dir):
             return "Check-in open" if s_dir == "Departure" else "Normal"
     return cr
 
-# HÀM SO SÁNH VÀ LƯU DỮ LIỆU BAY: KHÓA CHẶT GIỜ LỊCH GỐC (STA/STD) VÀ GIỮ VỮNG NGÀY BAY
 def _0x20(d, res_map, tz, is_st=False):
     ref = db.reference(f"{_CFG['b_ds']}/{d}")
     ex_d = ref.get()
     raw_ex_l = ex_d.get("flights", []) if (ex_d and isinstance(ex_d, dict)) else []
-
     ex_l = []
     seen_keys = set()
     ex_lookup = {}
@@ -338,7 +325,6 @@ def _0x20(d, res_map, tz, is_st=False):
                 if fn and _is_valid_sgn_route(rt) and _is_valid_dir_remark(rm, sd):
                     flook[(sd, st, fn)] = f
                     st_up[fn] = rm
-
         cnt = 0
         for it in ex_l:
             sd, st = it.get("direction"), it.get("flight_type")
@@ -346,14 +332,10 @@ def _0x20(d, res_map, tz, is_st=False):
             k = (sd, st, fn)
             if k in flook:
                 nf = flook[k]
-
-                # KHÓA CỨNG GIỜ LỊCH GỐC (STA/STD): Tuyệt đối không ghi đè giờ trễ vào scheduled
                 orig_sched = it.get("scheduled", "--:--")
                 new_sched = nf.get("scheduled", "--:--")
                 new_est = nf.get("estimated", new_sched)
 
-                # Nếu chuyến bay trễ qua đêm (ví dụ STA 23:05 nhưng giờ VIAGS đổi thành 00:10):
-                # Giữ nguyên STA gốc là 23:05, đưa 00:10 vào ETA (estimated)!
                 if orig_sched >= "20:00" and new_sched <= "05:00":
                     if not new_est or new_est == "--:--":
                         new_est = new_sched
@@ -373,22 +355,18 @@ def _0x20(d, res_map, tz, is_st=False):
                     _track_hist_with_time(it, nf, "belt", "h_belt", ["--", ""], now_hm)
                     if nf.get("belt") and nf.get("belt") != "--":
                         it["belt"] = nf["belt"]
-
                 nrem = (nf.get("remarks") or "Normal").strip()
                 if sd == "Departure" and nrem != "Normal":
                     _track_hist_with_time(it, nf, "remarks", "h_status", ["Normal", ""], now_hm)
-
                 if _is_valid_dir_remark(nrem, sd):
                     it["remarks"] = nrem
                     cnt += 1
-
         ref.set({"date": d, "flights": ex_l, "updated_at": n_vn.strftime("%Y-%m-%d %H:%M:%S")})
         if st_up and (not is_fut or d == (n_vn + timedelta(days=1)).strftime("%Y-%m-%d")):
             ls_ref.update(st_up)
         print(f"[SYS-CORE] Fast status sync [{d}]: {cnt} records updated.")
         return
 
-    # CHẾ ĐỘ FULL SYNC
     up_secs = set(res_map.keys())
     pres = [f for f in ex_l if (f.get("direction"), f.get("flight_type")) not in up_secs]
     c_new = []
@@ -402,13 +380,10 @@ def _0x20(d, res_map, tz, is_st=False):
             est = f.get("estimated", sch)
             if not _is_valid_sgn_route(rt) or not _is_valid_dir_remark(f.get("remarks"), sd):
                 continue
-
             k = (sd, st, fn)
             if k in ex_lookup:
                 old_it = ex_lookup[k]
                 orig_sched = old_it.get("scheduled", "--:--")
-
-                # KHÓA CỨNG GIỜ LỊCH GỐC (STA/STD): Nếu chuyến bay đêm bị VIAGS dời giờ sang rạng sáng hôm sau
                 if orig_sched >= "20:00" and sch <= "05:00":
                     f["scheduled"] = orig_sched
                     if not est or est == "--:--":
@@ -418,14 +393,12 @@ def _0x20(d, res_map, tz, is_st=False):
 
                 if f.get("estimated") and f.get("estimated") != "--:--":
                     _track_hist_with_time(old_it, f, "estimated", "h_est", ["--:--", "--", ""], now_hm)
-
                 if sd == "Departure":
                     _track_hist_with_time(old_it, f, "gate", "h_gate", ["--", ""], now_hm)
                     if (f.get("remarks") or "Normal").strip() != "Normal":
                         _track_hist_with_time(old_it, f, "remarks", "h_status", ["Normal", ""], now_hm)
                 if sd == "Arrival":
                     _track_hist_with_time(old_it, f, "belt", "h_belt", ["--", ""], now_hm)
-
             if is_fut and not (d == (n_vn + timedelta(days=1)).strftime("%Y-%m-%d") and sch < "03:30"):
                 f["remarks"] = _0x19(f.get("remarks"), sd)
             else:
@@ -741,9 +714,7 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
 
                     sc = cmap.get("scheduled", "--:--")
                     est_t = cmap.get("estimated", sc)
-
                     instant_live_push[fno] = rm
-
                     delta_payload = { "rem": rm, "est": est_t }
                     if sec["dt"] == "Departure" and gt != "--":
                         delta_payload["gate"] = gt
