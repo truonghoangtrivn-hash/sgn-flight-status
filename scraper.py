@@ -28,13 +28,14 @@ _CFG = json.loads(base64.b64decode(
     "dmVyc2lvbj0xLjUmZmxpZ2h0PSIsICJsc3QiOiAiaHR0cHM6Ly9hcGkuZmxpZ2h0"
     "cmFkYXIyNC5jb20vY29tbW9uL3YxL2ZsaWdodC9saXN0Lmpzb24/ZmV0Y2hCeT1m"
     "bGlnaHQmcGFnZT0xJmxpbWl0PTUmcXVlcnk9IiwgInNyY191cmwiOiAiaHR0cHM6"
-    "Ly93d3cudmlhZ3Mudm4vZW4tVVMvZmxpZ2h0LXNjaGVkdWxlcyIsICJzX29yaWci"
-    "OiAiI2N0bDAwX21haW5Db250ZW50X2N0bDAwX2RkbE9yaWdpbmFsIiwgInNfc3Ru"
-    "IjogIiNjdGwwMF9tYWluQ29udGVudF9jdGwwMF9kZGxTdGF0aW9uIiwgInNfdHJw"
-    "IjogIiNjdGwwMF9tYWluQ29udGVudF9jdGwwMF9kZGxUcmlwIiwgInNfZHQiOiAi"
-    "I2N0bDAwX21haW5Db250ZW50X2N0bDAwX2RhdGV0aW1lcGlja2VyMSIsICJiX2Rz"
-    "IjogImRhaWx5X3NjaGVkdWxlcyIsICJiX2V0YSI6ICJmcjI0X2V0YXMiLCAiYl9s"
-    "cyI6ICJsaXZlX3N0YXR1c2VzIn0="
+    "Ly93d3cudmlhZ3Mudm4vZW4tVVMvZmxpZ2h0LXNjaGVkdWxlcyIsICJzcmNfdXJs"
+    "X3ZuIjogImh0dHBzOi8vd3d3LnZpYWdzLnZuL3ZpLVZOL2xpY2gtYmF5IiwgInNf"
+    "b3JpZyI6ICJjdGwwMF9tYWluQ29udGVudF9jdGwwMF9kZGxPcmlnaW5hbCIsICJz"
+    "X3N0biI6ICJjdGwwMF9tYWluQ29udGVudF9jdGwwMF9kZGxTdGF0aW9uIiwgInNf"
+    "dHJwIjogImN0bDAwX21haW5Db250ZW50X2N0bDAwX2RkbFRyaXAiLCAic19kdCI6"
+    "ICJjdGwwMF9tYWluQ29udGVudF9jdGwwMF9kYXRldGltZXBpY2tlcjEiLCAiYl9k"
+    "cyI6ICJkYWlseV9zY2hlZHVsZXMiLCAiYl9ldGEiOiAiZnIyNF9ldGFzIiwgImJf"
+    "bHMiOiAibGl2ZV9zdGF0dXNlcyJ9"
 ).decode("utf-8"))
 
 _DEP_ONLY_KW = ["DEPARTED", "BOARDING", "TAKE OFF", "CHECK-IN", "GATE CLOSED", "FINAL CALL"]
@@ -527,7 +528,8 @@ def _0x22(t_dates, n_vn):
             eref.update(batch_etas)
         print(f"[SYS-CORE] Vector node [{d}] synced: {len(batch_etas)} active.")
 
-async def _0x23(page, sel, val):
+async def _0x23(page, sel_id, val):
+    sel = f"#{sel_id}"
     await page.wait_for_selector(sel, state="attached", timeout=20000)
     try:
         async with page.expect_response(lambda r: "flight-schedules" in r.url and r.request.method == "POST", timeout=12000):
@@ -536,7 +538,6 @@ async def _0x23(page, sel, val):
     except Exception:
         await asyncio.sleep(1.0)
 
-# HÀM CÀO DỮ LIỆU TỪNG MỤC TRÊN DUY NHẤT 1 TRANG (TRÁNH TIMEOUT 40S VÀ TRÁNH NGHẼN VIAGS)
 async def _scrape_section_on_page(page, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
     s_o, s_s, s_t, s_d = _CFG["s_orig"], _CFG["s_stn"], _CFG["s_trp"], _CFG["s_dt"]
     tm_str = (n_vn + timedelta(days=1)).strftime("%Y-%m-%d")
@@ -562,7 +563,6 @@ async def _scrape_section_on_page(page, c_date, sec, t_str, n_vn, tz, is_st, cur
     else:
         await _0x23(page, s_t, "D")
 
-    # Đảm bảo bảng hiển thị đúng tiêu đề Departure / Arrival
     for _ in range(2):
         header_text = await page.evaluate("""() => {
             const ths = Array.from(document.querySelectorAll('.c-table1 table thead tr th, table thead tr th'));
@@ -611,7 +611,6 @@ async def _scrape_section_on_page(page, c_date, sec, t_str, n_vn, tz, is_st, cur
         else:
             break
 
-    # Trích xuất toàn bộ dòng
     tdata = await page.evaluate("""() => {
         const ths = Array.from(document.querySelectorAll('.c-table1 table thead tr th, table thead tr th'));
         const headers = ths.map(th => th.innerText.trim().toLowerCase());
@@ -707,7 +706,7 @@ async def _main():
     t_dates = [y_str, t_str, tm_str, da_str] if is_overnight_shift else [t_str, tm_str, da_str]
     raw_mode = os.environ.get("SCRAPE_MODE", "auto_offline")
 
-    # TỰ ĐỘNG KIỂM TRA KHO: NẾU THẤY NGÀY MAI HOẶC NGÀY MỐT CHƯA CÓ TRONG FIREBASE -> TỰ ĐỘNG CÀO ĐẦY ĐỦ CẢ 3 NGÀY
+    # TỰ ĐỘNG BẢO ĐẢM KHO: NẾU THIẾU NGÀY MAI HOẶC NGÀY MỐT -> TỰ ĐỘNG CHUYỂN FULL 3 NGÀY
     missing_future_data = (len(_0x17(tm_str)) == 0) or (len(_0x17(da_str)) == 0)
 
     if raw_mode == "auto_offline":
@@ -715,7 +714,6 @@ async def _main():
     else:
         mode = raw_mode
 
-    # Nếu được gọi status_only nhưng kho thiếu ngày tương lai, tự động bổ sung
     if mode == "status_only" and missing_future_data:
         mode = "scheduled_auto"
 
@@ -745,7 +743,6 @@ async def _main():
         elif mode == "today_only":
             s_dates = [t_str]
         else:
-            # scheduled_auto: Cào đầy đủ cả 3 ngày (Hôm nay, Ngày mai, Ngày mốt)
             s_dates = [t_str, tm_str, da_str]
 
         secs = [
@@ -755,36 +752,56 @@ async def _main():
             {"s": "INT", "t": "A", "ft": "International", "dt": "Arrival"}
         ]
 
+        # BẬT CHẾ ĐỘ NGỤY TRANG (STEALTH MODE) ĐỂ VƯỢT TƯỜNG LỬA CHỐNG BOT CỦA VIAGS
         async with async_playwright() as p:
-            br = await p.chromium.launch(headless=True)
-            ctx = await br.new_context(user_agent=_CFG["ua"], viewport={"width": 1440, "height": 900})
+            br = await p.chromium.launch(
+                headless=True,
+                args=[
+                    "--disable-blink-features=AutomationControlled",
+                    "--no-sandbox",
+                    "--disable-setuid-sandbox",
+                    "--disable-dev-shm-usage"
+                ]
+            )
+            ctx = await br.new_context(
+                user_agent=_CFG["ua"],
+                viewport={"width": 1440, "height": 900},
+                locale="vi-VN",
+                timezone_id="Asia/Ho_Chi_Minh",
+                ignore_https_errors=True
+            )
+            # Xóa sạch cờ navigator.webdriver (Tường lửa VIAGS không nhận ra đây là bot)
+            await ctx.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
             page = await ctx.new_page()
 
-            # MỞ TRANG WEB VIAGS ĐÚNG 1 LẦN DUY NHẤT (CHỐNG TIMEOUT 40S VÀ CHỐNG NGHẼN MÁY CHỦ VIAGS)
-            url = _CFG["src_url"]
+            # Thử kết nối cổng chính và cổng phụ
+            gateways = [_CFG["src_url"], _CFG["src_url_vn"]]
             nav_ok = False
-            for try_goto in range(3):
-                try:
-                    await page.goto(url, wait_until="domcontentloaded", timeout=30000)
-                    await page.wait_for_selector(_CFG["s_orig"], state="attached", timeout=20000)
-                    nav_ok = True
+            for gw in gateways:
+                for try_i in range(2):
+                    try:
+                        resp = await page.goto(gw, wait_until="commit", timeout=25000)
+                        await page.wait_for_selector(f"#{_CFG['s_orig']}", state="attached", timeout=20000)
+                        nav_ok = True
+                        print(f"[SYS-CORE] Connected successfully to VIAGS portal.")
+                        break
+                    except Exception as ex:
+                        print(f"[SYS-CORE] Gateway try {try_i+1} fail: {type(ex).__name__}")
+                        await asyncio.sleep(2.0)
+                if nav_ok:
                     break
-                except Exception as ex_goto:
-                    print(f"[SYS-CORE] Re-trying initial connect ({try_goto+1}/3)...")
-                    await asyncio.sleep(2.0)
 
             if not nav_ok:
-                print("[SYS-CORE] Err: Cannot reach VIAGS gateway.")
+                print("[SYS-CORE] Err: VIAGS server is blocking international IP or offline.")
                 await ctx.close()
                 await br.close()
                 _set_system_lock(False, mode)
                 return
 
-            # DUYỆT TUẦN TỰ TRÊN DUY NHẤT 1 TRÌNH DUYỆT (CHẠY MƯỢT NHƯ NGƯỜI THẬT)
             for cd in s_dates:
                 # Đổi ngày
                 await page.evaluate(f"""(td) => {{
-                    const inp = document.querySelector('{_CFG["s_dt"]}, [name$="datetimepicker1"]');
+                    const inp = document.querySelector('#{_CFG["s_dt"]}');
                     if (inp && inp.value !== td) {{
                         inp.value = td;
                         inp.dispatchEvent(new Event('change', {{ bubbles: true }}));
