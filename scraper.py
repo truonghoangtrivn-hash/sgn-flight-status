@@ -39,15 +39,6 @@ _CFG = json.loads(base64.b64decode(
 
 _DEP_ONLY_KW = ["DEPARTED", "BOARDING", "TAKE OFF", "CHECK-IN", "GATE CLOSED", "FINAL CALL"]
 _ARR_ONLY_KW = ["LANDED", "LANDING", "ARRIVED", "ARRIVAL", "APPROACH"]
-_INVALID_SGN_ROUTES = {"HO CHI MINH", "HO CHI MINH CITY", "TP HO CHI MINH", "SGN", "TAN SON NHAT"}
-
-def _is_valid_sgn_route(rt):
-    ru = (rt or "").strip().upper()
-    if not ru or ru == "--":
-        return False
-    if ru in _INVALID_SGN_ROUTES or "HO CHI MINH" in ru or "TAN SON NHAT" in ru:
-        return False
-    return True
 
 def _is_valid_dir_remark(rem, s_dir):
     ru = (rem or "").upper()
@@ -63,21 +54,43 @@ def _track_hist_with_time(old_item, new_item, field_name, hist_key, empty_vals, 
     old_val = (old_item.get(field_name) or "").strip()
     new_val = (new_item.get(field_name) or "").strip()
     raw_hist = old_item.get(hist_key) or []
+
     hist = []
     for item in raw_hist:
         if isinstance(item, dict) and "val" in item:
             hist.append(item)
         elif isinstance(item, str) and item:
             hist.append({"val": item, "time": ""})
+
     if new_val and new_val not in empty_vals:
         if old_val and old_val not in empty_vals and old_val != new_val:
             if not hist:
-                hist = [{"val": old_val, "time": ""}, {"val": new_val, "time": now_time_str}]
+                hist = [
+                    {"val": old_val, "time": ""},
+                    {"val": new_val, "time": now_time_str}
+                ]
             elif hist[-1].get("val") != new_val:
                 hist.append({"val": new_val, "time": now_time_str})
+
     if hist and len(hist) > 1:
         new_item[hist_key] = hist
         old_item[hist_key] = hist
+
+def _is_in_priority_window(c_date, sched_str, est_str, n_vn, tz):
+    now_mins = n_vn.hour * 60 + n_vn.minute
+    for t_s in [sched_str, est_str]:
+        if t_s and re.match(r"^\d{2}:\d{2}$", t_s):
+            try:
+                h, m = map(int, t_s.split(":"))
+                f_mins = h * 60 + m
+                diff = abs(f_mins - now_mins)
+                if diff > 720:
+                    diff = 1440 - diff
+                if diff <= 90:
+                    return True
+            except Exception:
+                pass
+    return False
 
 def _0x10():
     sa = os.environ.get("FIREBASE_SERVICE_ACCOUNT")
@@ -89,7 +102,11 @@ def _0x10():
 def _set_system_lock(is_running, mode_str, is_full_done=False):
     try:
         now_ms = int(time.time() * 1000)
-        payload = {"running": is_running, "mode": mode_str, "updated_ms": now_ms}
+        payload = {
+            "running": is_running,
+            "mode": mode_str,
+            "updated_ms": now_ms
+        }
         if is_running:
             payload["started_ms"] = now_ms
         else:
@@ -290,6 +307,7 @@ def _0x20(d, res_map, tz, is_st=False):
     ref = db.reference(f"{_CFG['b_ds']}/{d}")
     ex_d = ref.get()
     raw_ex_l = ex_d.get("flights", []) if (ex_d and isinstance(ex_d, dict)) else []
+
     ex_l = []
     seen_keys = set()
     ex_lookup = {}
@@ -300,7 +318,9 @@ def _0x20(d, res_map, tz, is_st=False):
         fn = (it.get("flight_no") or "").replace(" ", "").upper()
         rt = (it.get("route") or it.get("destination_or_from") or "").strip()
         rm = it.get("remarks", "Normal")
-        if not fn or not _is_valid_sgn_route(rt) or not _is_valid_dir_remark(rm, sd):
+        if not fn or not rt or rt == "--":
+            continue
+        if not _is_valid_dir_remark(rm, sd):
             continue
         k = (sd, st, fn, it.get("scheduled", ""))
         if k not in seen_keys:
@@ -309,9 +329,12 @@ def _0x20(d, res_map, tz, is_st=False):
             ex_lookup[(sd, st, fn)] = it
 
     ls_ref = db.reference(f"{_CFG['b_ls']}/{d}")
+    ls_map = ls_ref.get()
+    if not isinstance(ls_map, dict): ls_map = {}
+
     n_vn = datetime.now(tz)
     t_str = n_vn.strftime("%Y-%m-%d")
-    now_hm = n_vn.strftime("%H:%M %d/%m")
+    now_hm = n_vn.strftime("%H:%M")
     is_fut = (d > t_str)
 
     if is_st:
@@ -320,11 +343,11 @@ def _0x20(d, res_map, tz, is_st=False):
         for (sd, st), fl in res_map.items():
             for f in fl:
                 fn = (f.get("flight_no") or "").replace(" ", "").upper()
-                rt = (f.get("route") or f.get("destination_or_from") or "").strip()
                 rm = (f.get("remarks") or "Normal").strip()
-                if fn and _is_valid_sgn_route(rt) and _is_valid_dir_remark(rm, sd):
+                if fn and _is_valid_dir_remark(rm, sd):
                     flook[(sd, st, fn)] = f
                     st_up[fn] = rm
+
         cnt = 0
         for it in ex_l:
             sd, st = it.get("direction"), it.get("flight_type")
@@ -332,41 +355,36 @@ def _0x20(d, res_map, tz, is_st=False):
             k = (sd, st, fn)
             if k in flook:
                 nf = flook[k]
-                orig_sched = it.get("scheduled", "--:--")
-                new_sched = nf.get("scheduled", "--:--")
-                new_est = nf.get("estimated", new_sched)
 
-                if orig_sched >= "20:00" and new_sched <= "05:00":
-                    if not new_est or new_est == "--:--":
-                        new_est = new_sched
-                elif orig_sched != "--:--" and new_sched != "--:--" and orig_sched != new_sched:
-                    _track_hist_with_time(it, nf, "scheduled", "h_sched", ["--:--", "--", ""], now_hm)
-                    it["scheduled"] = new_sched
-
-                if new_est and new_est != "--:--":
-                    _track_hist_with_time(it, {"estimated": new_est}, "estimated", "h_est", ["--:--", "--", ""], now_hm)
-                    it["estimated"] = new_est
-
+                _track_hist_with_time(it, nf, "scheduled", "h_sched", ["--:--", "--", ""], now_hm)
+                _track_hist_with_time(it, nf, "estimated", "h_est", ["--:--", "--", ""], now_hm)
                 if sd == "Departure":
                     _track_hist_with_time(it, nf, "gate", "h_gate", ["--", ""], now_hm)
-                    if nf.get("gate") and nf.get("gate") != "--":
-                        it["gate"] = nf["gate"]
                 if sd == "Arrival":
                     _track_hist_with_time(it, nf, "belt", "h_belt", ["--", ""], now_hm)
-                    if nf.get("belt") and nf.get("belt") != "--":
-                        it["belt"] = nf["belt"]
+
+                if nf.get("estimated") and nf.get("estimated") != "--:--":
+                    it["estimated"] = nf["estimated"]
+                if sd == "Departure" and nf.get("gate") and nf.get("gate") != "--":
+                    it["gate"] = nf["gate"]
+                if sd == "Arrival" and nf.get("belt") and nf.get("belt") != "--":
+                    it["belt"] = nf["belt"]
+
                 nrem = (nf.get("remarks") or "Normal").strip()
                 if sd == "Departure" and nrem != "Normal":
                     _track_hist_with_time(it, nf, "remarks", "h_status", ["Normal", ""], now_hm)
+
                 if _is_valid_dir_remark(nrem, sd):
                     it["remarks"] = nrem
                     cnt += 1
+
         ref.set({"date": d, "flights": ex_l, "updated_at": n_vn.strftime("%Y-%m-%d %H:%M:%S")})
         if st_up and (not is_fut or d == (n_vn + timedelta(days=1)).strftime("%Y-%m-%d")):
             ls_ref.update(st_up)
         print(f"[SYS-CORE] Fast status sync [{d}]: {cnt} records updated.")
         return
 
+    # CHẾ ĐỘ FULL SYNC
     up_secs = set(res_map.keys())
     pres = [f for f in ex_l if (f.get("direction"), f.get("flight_type")) not in up_secs]
     c_new = []
@@ -375,30 +393,22 @@ def _0x20(d, res_map, tz, is_st=False):
     for (sd, st), fl in res_map.items():
         for f in fl:
             fn = (f.get("flight_no") or "").replace(" ", "").upper()
-            rt = (f.get("route") or f.get("destination_or_from") or "").strip()
             sch = f.get("scheduled", "--:--")
-            est = f.get("estimated", sch)
-            if not _is_valid_sgn_route(rt) or not _is_valid_dir_remark(f.get("remarks"), sd):
+            if not _is_valid_dir_remark(f.get("remarks"), sd):
                 continue
+
             k = (sd, st, fn)
             if k in ex_lookup:
                 old_it = ex_lookup[k]
-                orig_sched = old_it.get("scheduled", "--:--")
-                if orig_sched >= "20:00" and sch <= "05:00":
-                    f["scheduled"] = orig_sched
-                    if not est or est == "--:--":
-                        f["estimated"] = sch
-                elif orig_sched != "--:--" and sch != "--:--" and orig_sched != sch:
-                    _track_hist_with_time(old_it, f, "scheduled", "h_sched", ["--:--", "--", ""], now_hm)
-
-                if f.get("estimated") and f.get("estimated") != "--:--":
-                    _track_hist_with_time(old_it, f, "estimated", "h_est", ["--:--", "--", ""], now_hm)
+                _track_hist_with_time(old_it, f, "scheduled", "h_sched", ["--:--", "--", ""], now_hm)
+                _track_hist_with_time(old_it, f, "estimated", "h_est", ["--:--", "--", ""], now_hm)
                 if sd == "Departure":
                     _track_hist_with_time(old_it, f, "gate", "h_gate", ["--", ""], now_hm)
                     if (f.get("remarks") or "Normal").strip() != "Normal":
                         _track_hist_with_time(old_it, f, "remarks", "h_status", ["Normal", ""], now_hm)
                 if sd == "Arrival":
                     _track_hist_with_time(old_it, f, "belt", "h_belt", ["--", ""], now_hm)
+
             if is_fut and not (d == (n_vn + timedelta(days=1)).strftime("%Y-%m-%d") and sch < "03:30"):
                 f["remarks"] = _0x19(f.get("remarks"), sd)
             else:
@@ -411,7 +421,18 @@ def _0x20(d, res_map, tz, is_st=False):
     if st_up:
         ls_ref.update(st_up)
     print(f"[SYS-CORE] Full sync [{d}]: {len(fin)} total records.")
-def _0x21(n_vn): pass
+
+def _0x21(n_vn):
+    cut = (n_vn - timedelta(days=7)).strftime("%Y-%m-%d")
+    for br in [_CFG["b_ds"], _CFG["b_eta"], _CFG["b_ls"], "live_deltas"]:
+        try:
+            ak = db.reference(br).get(shallow=True)
+            if isinstance(ak, dict):
+                for dk in list(ak.keys()):
+                    if dk < cut:
+                        db.reference(f"{br}/{dk}").delete()
+        except Exception:
+            pass
 
 def _0x22(t_dates, n_vn):
     print(f"[SYS-CORE] Telemetry vectors scan initiated at {n_vn.strftime('%H:%M:%S')}")
@@ -509,24 +530,14 @@ def _0x22(t_dates, n_vn):
 async def _0x23(page, sel, val):
     await page.wait_for_selector(sel, state="attached", timeout=20000)
     try:
-        async with page.expect_response(lambda r: "flight-schedules" in r.url and r.request.method == "POST", timeout=15000):
+        async with page.expect_response(lambda r: "flight-schedules" in r.url and r.request.method == "POST", timeout=12000):
             await page.select_option(sel, value=val)
+        await asyncio.sleep(0.8)
     except Exception:
-        pass
-    for _ in range(25):
-        await asyncio.sleep(0.25)
-        try:
-            busy = await page.evaluate("""() => {
-                const prm = window.Sys && window.Sys.WebForms && window.Sys.WebForms.PageRequestManager && window.Sys.WebForms.PageRequestManager.getInstance();
-                return prm ? prm.get_isInAsyncPostBack() : false;
-            }""")
-            if not busy:
-                break
-        except Exception:
-            break
-    await asyncio.sleep(0.35)
+        await asyncio.sleep(1.0)
 
-async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
+# HÀM CÀO DỮ LIỆU TỪNG MỤC TRÊN DUY NHẤT 1 TRANG (TRÁNH TIMEOUT 40S VÀ TRÁNH NGHẼN VIAGS)
+async def _scrape_section_on_page(page, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
     s_o, s_s, s_t, s_d = _CFG["s_orig"], _CFG["s_stn"], _CFG["s_trp"], _CFG["s_dt"]
     tm_str = (n_vn + timedelta(days=1)).strftime("%Y-%m-%d")
 
@@ -539,215 +550,146 @@ async def _0x24(browser, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
             if stop_dt.strftime("%Y-%m-%d") == t_str:
                 stop_hhmm = stop_dt.strftime("%H:%M")
 
-    for attempt in range(3):
-        ctx = await browser.new_context(user_agent=_CFG["ua"], viewport={"width": 1440, "height": 900})
-        page = await ctx.new_page()
-        try:
-            await page.goto(_CFG["src_url"], wait_until="domcontentloaded", timeout=40000)
-            await page.wait_for_selector(s_o, state="attached", timeout=25000)
-            await asyncio.sleep(0.5)
+    # Chọn Station và Trip
+    await _0x23(page, s_o, "SGN")
+    if sec["s"] != "DOM":
+        await _0x23(page, s_s, sec["s"])
+    else:
+        await _0x23(page, s_s, "DOM")
 
-            await page.evaluate(f"""(td) => {{
-                const inp = document.querySelector('{s_d}, [name$="datetimepicker1"]');
-                if (inp && inp.value !== td) {{
-                    inp.value = td;
-                    inp.dispatchEvent(new Event('change', {{ bubbles: true }}));
-                }}
-            }}""", c_date)
-            await asyncio.sleep(0.3)
+    if sec["t"] != "D":
+        await _0x23(page, s_t, sec["t"])
+    else:
+        await _0x23(page, s_t, "D")
 
-            await _0x23(page, s_o, "SGN")
-            if sec["s"] != "DOM":
-                await _0x23(page, s_s, sec["s"])
-            if sec["t"] != "D":
-                await _0x23(page, s_t, sec["t"])
-            elif c_date != t_str and sec["s"] == "DOM":
-                await _0x23(page, s_t, "A")
-                await _0x23(page, s_t, "D")
+    # Đảm bảo bảng hiển thị đúng tiêu đề Departure / Arrival
+    for _ in range(2):
+        header_text = await page.evaluate("""() => {
+            const ths = Array.from(document.querySelectorAll('.c-table1 table thead tr th, table thead tr th'));
+            return ths.map(th => th.innerText.trim().toLowerCase()).join(' ');
+        }""")
+        if sec["dt"] == "Arrival" and "destination" in header_text and "from" not in header_text:
+            await _0x23(page, s_t, "A")
+        elif sec["dt"] == "Departure" and "from" in header_text and "destination" not in header_text:
+            await _0x23(page, s_t, "D")
+        else:
+            break
 
-            for _ in range(3):
-                st_chk = await page.evaluate(f"""() => {{
-                    const prm = window.Sys && window.Sys.WebForms && window.Sys.WebForms.PageRequestManager && window.Sys.WebForms.PageRequestManager.getInstance();
-                    const busy = prm ? prm.get_isInAsyncPostBack() : false;
-                    const o = document.querySelector('{s_o}');
-                    const s = document.querySelector('{s_s}');
-                    const t = document.querySelector('{s_t}');
-                    const d = document.querySelector('{s_d}, [name$="datetimepicker1"]');
-                    const ths = Array.from(document.querySelectorAll('.c-table1 table thead tr th')).map(th => th.innerText.trim().toLowerCase()).join(' ');
-                    return {{
-                        busy,
-                        orig: o ? o.value : '',
-                        stn: s ? s.value : '',
-                        trp: t ? t.value : '',
-                        dt: d ? d.value.trim() : '',
-                        hdr: ths
-                    }};
-                }}""")
-                if st_chk.get("busy"):
-                    await asyncio.sleep(0.8)
-                    continue
-                if st_chk.get("dt") and st_chk.get("dt") != c_date:
-                    await page.evaluate(f"""(td) => {{
-                        const inp = document.querySelector('{s_d}, [name$="datetimepicker1"]');
-                        if (inp) {{ inp.value = td; inp.dispatchEvent(new Event('change', {{ bubbles: true }})); }}
-                    }}""", c_date)
-                    await asyncio.sleep(0.4)
-                if st_chk.get("orig") != "SGN":
-                    await _0x23(page, s_o, "SGN")
-                    continue
-                if st_chk.get("stn") != sec["s"]:
-                    await _0x23(page, s_s, sec["s"])
-                    continue
-                hdr = st_chk.get("hdr") or ""
-                wrong_dir = (sec["dt"] == "Arrival" and "destination" in hdr and "from" not in hdr) or \
-                            (sec["dt"] == "Departure" and "from" in hdr and "destination" not in hdr)
-                if st_chk.get("trp") != sec["t"] or wrong_dir:
-                    await _0x23(page, s_t, sec["t"])
-                    continue
-                break
-
-            lc = 0
-            while True:
-                if is_st and stop_hhmm != "23:59":
-                    last_t = await page.evaluate("""() => {
-                        const table = document.querySelector('.c-table1 table');
-                        if (!table) return '';
-                        const rows = table.querySelectorAll('tbody tr');
-                        if (!rows || rows.length === 0) return '';
-                        const td = rows[rows.length - 1].querySelector('td');
-                        return td ? td.innerText.trim() : '';
-                    }""")
-                    if re.match(r"^\d{2}:\d{2}$", last_t):
-                        if c_date == tm_str and last_t >= "03:30":
-                            break
-                        elif c_date == t_str and lc >= 1 and last_t >= stop_hhmm and last_t >= "04:00":
-                            break
-
-                await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-                await asyncio.sleep(0.25)
-
-                btn = page.locator(".c-btn1:not(.hidden):visible, span.c-btn1:not(.hidden):visible")
-                if await btn.count() > 0 and await btn.first.is_visible():
-                    lc += 1
-                    try:
-                        prc = await page.locator(".c-table1 table tbody tr").count()
-                        await btn.first.scroll_into_view_if_needed()
-                        await btn.first.click(timeout=2500)
-                        for _ in range(12):
-                            await asyncio.sleep(0.18)
-                            if await page.locator(".c-table1 table tbody tr").count() > prc:
-                                break
-                    except Exception:
-                        break
-                    if lc >= 20:
-                        break
-                else:
+    lc = 0
+    while True:
+        if is_st and stop_hhmm != "23:59":
+            last_t = await page.evaluate("""() => {
+                const rows = document.querySelectorAll('.c-table1 table tbody tr, table tbody tr');
+                if (!rows || rows.length === 0) return '';
+                const td = rows[rows.length - 1].querySelector('td');
+                return td ? td.innerText.trim() : '';
+            }""")
+            if re.match(r"^\d{2}:\d{2}$", last_t):
+                if c_date == tm_str and last_t >= "03:30":
+                    break
+                elif c_date == t_str and lc >= 1 and last_t >= stop_hhmm and last_t >= "04:00":
                     break
 
-            tdata = await page.evaluate(f"""() => {{
-                const o = document.querySelector('{s_o}');
-                const s = document.querySelector('{s_s}');
-                const t = document.querySelector('{s_t}');
-                const table = document.querySelector('.c-table1 table');
-                if (!table) return {{ headers: [], rows: [], orig: '', stn: '', trp: '' }};
-                const ths = Array.from(table.querySelectorAll('thead tr th'));
-                const headers = ths.map(th => th.innerText.trim().toLowerCase());
-                const trs = Array.from(table.querySelectorAll('tbody tr'));
-                const rows = trs.map(tr => Array.from(tr.querySelectorAll('td')).map(td => td.innerText.trim()));
-                return {{
-                    headers,
-                    rows,
-                    orig: o ? o.value : '',
-                    stn: s ? s.value : '',
-                    trp: t ? t.value : ''
-                }};
-            }}""")
+        await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+        await asyncio.sleep(0.3)
 
-            if tdata.get("orig") != "SGN" or tdata.get("stn") != sec["s"] or tdata.get("trp") != sec["t"]:
-                raise ValueError(f"VIAGS_FILTER_MISMATCH({tdata.get('orig')}/{tdata.get('stn')}/{tdata.get('trp')})")
+        btn = page.locator(".c-btn1:not(.hidden):visible, span.c-btn1:not(.hidden):visible")
+        if await btn.count() > 0 and await btn.first.is_visible():
+            lc += 1
+            try:
+                prc = await page.locator(".c-table1 table tbody tr, table tbody tr").count()
+                await btn.first.scroll_into_view_if_needed()
+                await btn.first.click(timeout=2500)
+                for _ in range(12):
+                    await asyncio.sleep(0.2)
+                    if await page.locator(".c-table1 table tbody tr, table tbody tr").count() > prc:
+                        break
+            except Exception:
+                break
+            if lc >= 20:
+                break
+        else:
+            break
 
-            hdrs = tdata.get("headers", [])
-            hdr_joined = " ".join(hdrs)
-            if (sec["dt"] == "Arrival" and "destination" in hdr_joined and "from" not in hdr_joined) or \
-               (sec["dt"] == "Departure" and "from" in hdr_joined and "destination" not in hdr_joined):
-                raise ValueError("VIAGS_HEADER_MISMATCH")
+    # Trích xuất toàn bộ dòng
+    tdata = await page.evaluate("""() => {
+        const ths = Array.from(document.querySelectorAll('.c-table1 table thead tr th, table thead tr th'));
+        const headers = ths.map(th => th.innerText.trim().toLowerCase());
+        const trs = Array.from(document.querySelectorAll('.c-table1 table tbody tr, table tbody tr'));
+        const rows = trs.map(tr => Array.from(tr.querySelectorAll('td')).map(td => td.innerText.trim()));
+        return { headers, rows };
+    }""")
 
-            rows = tdata.get("rows", [])
-            s_fl = []
-            instant_live_push = {}
-            instant_deltas_push = {}
+    hdrs = tdata.get("headers", [])
+    rows = tdata.get("rows", [])
+    s_fl = []
+    instant_live_push = {}
+    instant_deltas_push = {}
 
-            for tds in rows:
-                if not tds or len(tds) < 5: continue
-                cmap = { (hdrs[i] if i < len(hdrs) else f"c_{i}"): v for i, v in enumerate(tds) }
-                rtxt = " ".join(cmap.values()).upper()
-                fno = cmap.get("flights", "").replace(" ", "").upper()
-                aln = cmap.get("airlines", "")
-                iv = fno.startswith("VN") or "VIETNAM AIRLINES" in aln.upper() or "VIETNAM AIRLINES" in rtxt
-                if not iv:
-                    mvn = re.search(r'\b(VN\s*\d{2,4})\b', rtxt)
-                    if mvn:
-                        iv = True
-                        fno = mvn.group(1).replace(" ", "")
-                if iv and fno:
-                    rt = (cmap.get("destination", "") if sec["dt"] == "Departure" else cmap.get("from", "")).strip()
-                    if not rt:
-                        continue
-                    if not _is_valid_sgn_route(rt):
-                        raise ValueError(f"WRONG_AIRPORT_DETECTED({rt})")
+    for tds in rows:
+        if not tds or len(tds) < 5: continue
+        cmap = { (hdrs[i] if i < len(hdrs) else f"c_{i}"): v for i, v in enumerate(tds) }
+        rtxt = " ".join(cmap.values()).upper()
+        fno = cmap.get("flights", "").replace(" ", "").upper()
+        aln = cmap.get("airlines", "")
+        iv = fno.startswith("VN") or "VIETNAM AIRLINES" in aln.upper() or "VIETNAM AIRLINES" in rtxt
+        if not iv:
+            mvn = re.search(r'\b(VN\s*\d{2,4})\b', rtxt)
+            if mvn:
+                iv = True
+                fno = mvn.group(1).replace(" ", "")
+        if iv and fno:
+            rt = (cmap.get("destination", "") if sec["dt"] == "Departure" else cmap.get("from", "")).strip()
+            if not rt:
+                continue
+            gt = (cmap.get("gate", "--") if sec["dt"] == "Departure" else "--") or "--"
+            bt = (cmap.get("baggage belts", cmap.get("belt", "--")) if sec["dt"] == "Arrival" else "--") or "--"
+            rm = cmap.get("remarks", "Normal").strip() or "Normal"
+            if not _is_valid_dir_remark(rm, sec["dt"]):
+                continue
 
-                    gt = (cmap.get("gate", "--") if sec["dt"] == "Departure" else "--") or "--"
-                    bt = (cmap.get("baggage belts", cmap.get("belt", "--")) if sec["dt"] == "Arrival" else "--") or "--"
-                    rm = cmap.get("remarks", "Normal").strip() or "Normal"
-                    if not _is_valid_dir_remark(rm, sec["dt"]):
-                        continue
+            du = sec["dt"].upper()
+            sc = cmap.get("scheduled", "--:--")
+            est_t = cmap.get("estimated", sc)
 
-                    sc = cmap.get("scheduled", "--:--")
-                    est_t = cmap.get("estimated", sc)
-                    instant_live_push[fno] = rm
-                    delta_payload = { "rem": rm, "est": est_t }
-                    if sec["dt"] == "Departure" and gt != "--":
-                        delta_payload["gate"] = gt
-                    elif sec["dt"] == "Arrival" and bt != "--":
-                        delta_payload["belt"] = bt
-                    instant_deltas_push[fno] = delta_payload
+            instant_live_push[fno] = rm
 
-                    s_fl.append({
-                        "date": c_date,
-                        "scheduled": sc,
-                        "estimated": est_t,
-                        "destination_or_from": rt,
-                        "route": rt,
-                        "airline": "Vietnam Airlines",
-                        "flight_no": fno,
-                        "gate": gt,
-                        "belt": bt,
-                        "remarks": rm,
-                        "flight_type": sec["ft"],
-                        "direction": sec["dt"],
-                        "airport": "SGN"
-                    })
+            delta_payload = { "rem": rm, "est": est_t }
+            if sec["dt"] == "Departure" and gt != "--":
+                delta_payload["gate"] = gt
+            elif sec["dt"] == "Arrival" and bt != "--":
+                delta_payload["belt"] = bt
+            instant_deltas_push[fno] = delta_payload
 
-            if instant_live_push:
-                try:
-                    db.reference(f"{_CFG['b_ls']}/{c_date}").update(instant_live_push)
-                except Exception:
-                    pass
-            if instant_deltas_push:
-                try:
-                    db.reference(f"live_deltas/{c_date}").update(instant_deltas_push)
-                except Exception:
-                    pass
+            s_fl.append({
+                "date": c_date,
+                "scheduled": sc,
+                "estimated": est_t,
+                "destination_or_from": rt,
+                "route": rt,
+                "airline": "Vietnam Airlines",
+                "flight_no": fno,
+                "gate": gt,
+                "belt": bt,
+                "remarks": rm,
+                "flight_type": sec["ft"],
+                "direction": sec["dt"],
+                "airport": "SGN"
+            })
 
-            print(f"[SYS-CORE] Node [{c_date} | {sec['ft']}-{sec['dt']}]: {len(s_fl)} flights (loads: {lc}).")
-            await ctx.close()
-            return (sec["dt"], sec["ft"]), s_fl
-        except Exception as e:
-            print(f"[SYS-CORE] Warn [{sec['ft']}-{sec['dt']}] attempt {attempt+1}: {type(e).__name__} ({e})")
-            try: await ctx.close()
-            except Exception: pass
-            await asyncio.sleep(1.2)
-    return (sec["dt"], sec["ft"]), []
+    if instant_live_push:
+        try:
+            db.reference(f"{_CFG['b_ls']}/{c_date}").update(instant_live_push)
+        except Exception:
+            pass
+    if instant_deltas_push:
+        try:
+            db.reference(f"live_deltas/{c_date}").update(instant_deltas_push)
+        except Exception:
+            pass
+
+    print(f"[SYS-CORE] Node [{c_date} | {sec['ft']}-{sec['dt']}]: {len(s_fl)} flights (loads: {lc}).")
+    return s_fl
 
 async def _main():
     job_start_t = time.time()
@@ -761,13 +703,21 @@ async def _main():
 
     is_overnight_shift = (n_vn.hour < 4)
     is_evening_shift = (n_vn.hour >= 16)
+    
     t_dates = [y_str, t_str, tm_str, da_str] if is_overnight_shift else [t_str, tm_str, da_str]
     raw_mode = os.environ.get("SCRAPE_MODE", "auto_offline")
 
-    if raw_mode in ("auto_offline", "status_only"):
-        mode = "scheduled_auto" if _should_run_full_3days() else "status_only"
+    # TỰ ĐỘNG KIỂM TRA KHO: NẾU THẤY NGÀY MAI HOẶC NGÀY MỐT CHƯA CÓ TRONG FIREBASE -> TỰ ĐỘNG CÀO ĐẦY ĐỦ CẢ 3 NGÀY
+    missing_future_data = (len(_0x17(tm_str)) == 0) or (len(_0x17(da_str)) == 0)
+
+    if raw_mode == "auto_offline":
+        mode = "scheduled_auto" if (_should_run_full_3days() or missing_future_data) else "status_only"
     else:
         mode = raw_mode
+
+    # Nếu được gọi status_only nhưng kho thiếu ngày tương lai, tự động bổ sung
+    if mode == "status_only" and missing_future_data:
+        mode = "scheduled_auto"
 
     _set_system_lock(True, mode)
 
@@ -793,11 +743,10 @@ async def _main():
             else:
                 s_dates = [t_str]
         elif mode == "today_only":
-            active_dates = [y_str, t_str] if is_overnight_shift else [t_str]
-            _0x22(active_dates + [tm_str], n_vn)
-            s_dates = active_dates + [tm_str, da_str] if not _0x17(da_str) else active_dates
+            s_dates = [t_str]
         else:
-            s_dates = ([y_str] if is_overnight_shift else []) + [t_str, tm_str, da_str]
+            # scheduled_auto: Cào đầy đủ cả 3 ngày (Hôm nay, Ngày mai, Ngày mốt)
+            s_dates = [t_str, tm_str, da_str]
 
         secs = [
             {"s": "DOM", "t": "D", "ft": "Domestic", "dt": "Departure"},
@@ -808,27 +757,57 @@ async def _main():
 
         async with async_playwright() as p:
             br = await p.chromium.launch(headless=True)
+            ctx = await br.new_context(user_agent=_CFG["ua"], viewport={"width": 1440, "height": 900})
+            page = await ctx.new_page()
+
+            # MỞ TRANG WEB VIAGS ĐÚNG 1 LẦN DUY NHẤT (CHỐNG TIMEOUT 40S VÀ CHỐNG NGHẼN MÁY CHỦ VIAGS)
+            url = _CFG["src_url"]
+            nav_ok = False
+            for try_goto in range(3):
+                try:
+                    await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                    await page.wait_for_selector(_CFG["s_orig"], state="attached", timeout=20000)
+                    nav_ok = True
+                    break
+                except Exception as ex_goto:
+                    print(f"[SYS-CORE] Re-trying initial connect ({try_goto+1}/3)...")
+                    await asyncio.sleep(2.0)
+
+            if not nav_ok:
+                print("[SYS-CORE] Err: Cannot reach VIAGS gateway.")
+                await ctx.close()
+                await br.close()
+                _set_system_lock(False, mode)
+                return
+
+            # DUYỆT TUẦN TỰ TRÊN DUY NHẤT 1 TRÌNH DUYỆT (CHẠY MƯỢT NHƯ NGƯỜI THẬT)
             for cd in s_dates:
+                # Đổi ngày
+                await page.evaluate(f"""(td) => {{
+                    const inp = document.querySelector('{_CFG["s_dt"]}, [name$="datetimepicker1"]');
+                    if (inp && inp.value !== td) {{
+                        inp.value = td;
+                        inp.dispatchEvent(new Event('change', {{ bubbles: true }}));
+                    }}
+                }}""", cd)
+                await asyncio.sleep(0.3)
+
                 cls = _0x18(cd) if cd <= t_str else {}
-                res = await asyncio.gather(*[_0x24(br, cd, sc, t_str, n_vn, tz, is_st, cls) for sc in secs])
-                rmap = {k: fl for k, fl in res if fl}
+                rmap = {}
+
+                for sc in secs:
+                    fl_list = await _scrape_section_on_page(page, cd, sc, t_str, n_vn, tz, is_st, cls)
+                    if fl_list:
+                        rmap[(sc["dt"], sc["ft"])] = fl_list
+
                 if rmap:
                     _0x20(cd, rmap, tz, is_st=is_st)
 
-            _0x22(list(dict.fromkeys(s_dates + [tm_str])), datetime.now(tz))
-
-            elapsed_pass1 = time.time() - job_start_t
-            if is_st and elapsed_pass1 < 38.0:
-                print(f"[SYS-CORE] Pass 1 finished in {round(elapsed_pass1, 1)}s. Waiting 18s for Pass 2...")
-                await asyncio.sleep(18.0)
-                n_vn_p2 = datetime.now(tz)
-                cls_p2 = _0x18(t_str)
-                res_p2 = await asyncio.gather(*[_0x24(br, t_str, sc, t_str, n_vn_p2, tz, True, cls_p2) for sc in secs])
-                rmap_p2 = {k: fl for k, fl in res_p2 if fl}
-                if rmap_p2:
-                    _0x20(t_str, rmap_p2, tz, is_st=True)
-
+            await ctx.close()
             await br.close()
+
+        # QUÉT FR24 LIVE
+        _0x22(s_dates + [tm_str], datetime.now(tz))
 
         if mode == "scheduled_auto":
             _0x21(n_vn)
