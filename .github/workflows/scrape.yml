@@ -2,7 +2,7 @@ name: SGN Core Telemetry Sync
 
 on:
   schedule:
-    # Tự động chạy ngầm 24/7 ngay cả khi Offline hoàn toàn
+    # Tự động chạy ngầm 24/7 (dự phòng khi không có Cron đám mây)
     - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
@@ -27,6 +27,12 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+
+      - name: Cache pip packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-vna-v1
 
       - name: Restore engine cache
         uses: actions/cache@v4
