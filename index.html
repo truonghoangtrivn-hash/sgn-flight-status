@@ -113,26 +113,12 @@
 
   <!-- Main Container -->
   <main class="max-w-7xl mx-auto px-1 sm:px-4 py-1.5 sm:py-2.5">
-    <div class="flex items-center justify-between mb-1.5 px-1 font-mono text-[10px] sm:text-xs gap-1.5">
-      <div class="text-slate-600 font-semibold whitespace-nowrap">
+    <div class="flex items-center justify-between mb-1.5 px-1 font-mono text-[10px] sm:text-xs">
+      <div class="text-slate-600 font-semibold">
         <span>SHOWING: <strong id="flightCount" class="text-vna-blue font-bold text-xs sm:text-sm">0</strong> FLIGHTS</span>
       </div>
-      <div class="flex items-center space-x-1.5 sm:space-x-2">
-        <span id="syncTimeBadge" class="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-slate-200/80 text-slate-700 font-semibold text-[10px]">
-          <i class="fa-regular fa-clock text-vna-blue mr-1"></i>VIAGS: --:--
-        </span>
-        <span id="syncTimeBadgeMob" class="sm:hidden inline-flex items-center px-1.5 py-0.5 rounded bg-slate-200/80 text-slate-700 font-semibold text-[10px]">
-          --:--
-        </span>
-        <span id="fr24TimeBadge" class="inline-flex items-center px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-200 font-semibold text-[10px]">
-          <i class="fa-solid fa-plane text-sky-600 mr-1 text-[9px]"></i>LIVE: --:--
-        </span>
-        <div id="loadingStatus" class="text-sky-700 font-semibold flex items-center">
-          <i class="fa-solid fa-circle-notch fa-spin mr-1"></i><span class="hidden sm:inline">SYNCING...</span>
-        </div>
-        <button onclick="manualTriggerRefresh()" id="manualRefreshBtn" title="Cập nhật dữ liệu ngay" class="inline-flex items-center justify-center px-2 py-0.5 rounded bg-vna-blue hover:bg-vna-dark text-white font-bold text-[10px] transition cursor-pointer shadow-2xs active:scale-95">
-          <i id="manualRefreshIcon" class="fa-solid fa-rotate sm:mr-1 text-[9px]"></i><span class="hidden sm:inline">REFRESH</span>
-        </button>
+      <div id="loadingStatus" class="text-sky-700 font-semibold flex items-center">
+        <i class="fa-solid fa-circle-notch fa-spin mr-1"></i> SYNCING...
       </div>
     </div>
 
@@ -428,35 +414,11 @@
     let localFr24CooldownUntil = 0;
     let isInitialFbLoading = true;
 
-    function _fmtHHMM(ms) {
-      if (!ms || ms <= 0) return '--:--';
-      const d = new Date(ms);
-      return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-    }
-
     function _updateSyncBadgesUI() {
-      const nowMs = Date.now();
-      const viagsRunning = sysLockState.running && (nowMs - (sysLockState.started_ms || 0) < 300000);
-      const fr24Running = fr24LockState.running && (nowMs - (fr24LockState.started_ms || 0) < 120000);
-
-      const vTime = _fmtHHMM(sysLockState.finished_ms || sysLockState.updated_ms);
-      const fTime = _fmtHHMM(fr24LockState.finished_ms || fr24LockState.updated_ms);
-
-      const vDesk = document.getElementById('syncTimeBadge');
-      const vMob = document.getElementById('syncTimeBadgeMob');
-      const fEl = document.getElementById('fr24TimeBadge');
       const loadEl = document.getElementById('loadingStatus');
-
-      if (vDesk) vDesk.innerHTML = `<i class="fa-regular fa-clock text-vna-blue mr-1"></i>VIAGS: ${vTime}`;
-      if (vMob) vMob.innerText = vTime;
-      if (fEl) fEl.innerHTML = `<i class="fa-solid fa-plane text-sky-600 mr-1 text-[9px]"></i>LIVE: ${fTime}`;
-
       if (loadEl) {
-        if (isInitialFbLoading || viagsRunning || fr24Running) {
-          loadEl.classList.remove('hidden');
-        } else {
-          loadEl.classList.add('hidden');
-        }
+        if (isInitialFbLoading) loadEl.classList.remove('hidden');
+        else loadEl.classList.add('hidden');
       }
     }
 
@@ -979,29 +941,6 @@
         fetch('/api/refresh-fr24', { method: 'POST' }).catch(() => {});
       }
     }
-
-    window.manualTriggerRefresh = async () => {
-      const btn = document.getElementById('manualRefreshBtn');
-      const icon = document.getElementById('manualRefreshIcon');
-      if (btn) btn.disabled = true;
-      if (icon) icon.classList.add('fa-spin');
-
-      const nowMs = Date.now();
-      localTriggerCooldownUntil = nowMs + 60000;
-      localFr24CooldownUntil = nowMs + 45000;
-
-      try {
-        await Promise.allSettled([
-          fetch('/api/refresh-status', { method: 'POST' }),
-          fetch('/api/refresh-fr24', { method: 'POST' })
-        ]);
-      } finally {
-        setTimeout(() => {
-          if (icon) icon.classList.remove('fa-spin');
-          if (btn) btn.disabled = false;
-        }, 1500);
-      }
-    };
 
     setInterval(_smartHeartbeatCheck, 10000);
     setInterval(() => { if (rawFlights.length > 0) renderFlights(false); }, 60000);
