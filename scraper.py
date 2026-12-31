@@ -602,7 +602,7 @@ async def _scrape_section_on_page(page, c_date, sec, t_str, n_vn, tz, is_st, cur
     await _0x23(page, s_s, sec["s"])
     await _0x23(page, s_t, sec["t"])
 
-    # Xác minh chắc chắn dropdown và tiêu đề bảng đã khớp đúng chiều (DEP/ARR)
+    # Xác minh chắc chắn dropdown và tiêu đề cột ĐANG HIỂN THỊ đã khớp đúng chiều (DEP/ARR)
     for _ in range(3):
         state = await page.evaluate("""({so, ss, st}) => {
             const vo = document.querySelector('#' + so)?.value || '';
@@ -610,7 +610,10 @@ async def _scrape_section_on_page(page, c_date, sec, t_str, n_vn, tz, is_st, cur
             const vt = document.querySelector('#' + st)?.value || '';
             const tbl = document.querySelector('.c-table1 table') || document.querySelector('table');
             const ths = tbl ? Array.from(tbl.querySelectorAll('thead tr th')) : [];
-            const headerText = ths.map(th => th.innerText.trim().toLowerCase()).join(' ');
+            const headerText = ths
+                .filter(th => th.offsetParent !== null && window.getComputedStyle(th).display !== 'none')
+                .map(th => th.innerText.trim().toLowerCase())
+                .join(' ');
             return { vo, vs, vt, headerText };
         }""", {"so": s_o, "ss": s_s, "st": s_t})
 
@@ -653,12 +656,21 @@ async def _scrape_section_on_page(page, c_date, sec, t_str, n_vn, tz, is_st, cur
         await asyncio.sleep(0.3)
 
         btn = page.locator(".c-btn1:not(.hidden):visible, span.c-btn1:not(.hidden):visible")
+        if await btn.count() == 0:
+            await asyncio.sleep(0.8)
+
         if await btn.count() > 0 and await btn.first.is_visible():
             lc += 1
             try:
                 prc = stats.get("count", 0)
-                await btn.first.scroll_into_view_if_needed()
-                await btn.first.click(timeout=3000)
+                btn_el = btn.first
+                await btn_el.scroll_into_view_if_needed()
+                await asyncio.sleep(0.2)
+                try:
+                    await btn_el.click(timeout=6000, force=True)
+                except Exception:
+                    await btn_el.evaluate("el => el.click()")
+
                 loaded_more = False
                 for _ in range(35):
                     await asyncio.sleep(0.25)
@@ -669,11 +681,13 @@ async def _scrape_section_on_page(page, c_date, sec, t_str, n_vn, tz, is_st, cur
                         break
                 if not loaded_more:
                     stalled_cnt += 1
+                    print(f"[SYS-CORE][DIAG] Load more did not increase rows ({prc}) on {c_date} {sec['ft']}-{sec['dt']} (try {stalled_cnt})")
                     if stalled_cnt >= 2:
                         break
                 else:
                     stalled_cnt = 0
-            except Exception:
+            except Exception as ex:
+                print(f"[SYS-CORE][DIAG] Load more err on {c_date} {sec['ft']}-{sec['dt']}: {type(ex).__name__}")
                 break
             if lc >= 35:
                 break
@@ -785,11 +799,13 @@ async def _main():
     t_dates = [y_str, t_str, tm_str, da_str] if is_overnight_shift else [t_str, tm_str, da_str]
     raw_mode = os.environ.get("SCRAPE_MODE", "auto_offline")
 
-    # TỰ ĐỘNG BẢO ĐẢM KHO: NẾU THIẾU NGÀY HÔM NAY, NGÀY MAI HOẶC NGÀY MỐT -> TỰ CHUYỂN FULL 3 NGÀY
+    # TỰ ĐỘNG BẢO ĐẢM KHO: KIỂM TRA ĐỦ CẢ 4 MỤC (DOM/INTL x DEP/ARR) VÀ 2 NGÀY TỚI
     today_fl = _0x17(t_str)
-    today_dep_cnt = sum(1 for x in today_fl if x.get("direction") == "Departure")
-    today_arr_cnt = sum(1 for x in today_fl if x.get("direction") == "Arrival")
-    missing_today_data = (today_dep_cnt < 15) or (today_arr_cnt < 15)
+    dom_dep_cnt = sum(1 for x in today_fl if x.get("direction") == "Departure" and x.get("flight_type") == "Domestic")
+    dom_arr_cnt = sum(1 for x in today_fl if x.get("direction") == "Arrival" and x.get("flight_type") == "Domestic")
+    intl_dep_cnt = sum(1 for x in today_fl if x.get("direction") == "Departure" and x.get("flight_type") == "International")
+    intl_arr_cnt = sum(1 for x in today_fl if x.get("direction") == "Arrival" and x.get("flight_type") == "International")
+    missing_today_data = (dom_dep_cnt < 15) or (dom_arr_cnt < 15) or (intl_dep_cnt < 10) or (intl_arr_cnt < 10)
     missing_future_data = (len(_0x17(tm_str)) == 0) or (len(_0x17(da_str)) == 0)
 
     if raw_mode == "auto_offline":
