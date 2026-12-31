@@ -113,18 +113,32 @@
 
   <!-- Main Container -->
   <main class="max-w-7xl mx-auto px-1 sm:px-4 py-1.5 sm:py-2.5">
-    <div class="flex items-center justify-between mb-1.5 px-1 font-mono text-[10px] sm:text-xs">
-      <div class="text-slate-600 font-semibold">
+    <div class="flex items-center justify-between mb-1.5 px-1 font-mono text-[10px] sm:text-xs gap-1.5">
+      <div class="text-slate-600 font-semibold whitespace-nowrap">
         <span>SHOWING: <strong id="flightCount" class="text-vna-blue font-bold text-xs sm:text-sm">0</strong> FLIGHTS</span>
       </div>
-      <div id="loadingStatus" class="text-sky-700 font-semibold flex items-center">
-        <i class="fa-solid fa-circle-notch fa-spin mr-1"></i> SYNCING...
+      <div class="flex items-center space-x-1.5 sm:space-x-2">
+        <span id="syncTimeBadge" class="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-slate-200/80 text-slate-700 font-semibold text-[10px]">
+          <i class="fa-regular fa-clock text-vna-blue mr-1"></i>VIAGS: --:--
+        </span>
+        <span id="syncTimeBadgeMob" class="sm:hidden inline-flex items-center px-1.5 py-0.5 rounded bg-slate-200/80 text-slate-700 font-semibold text-[10px]">
+          --:--
+        </span>
+        <span id="fr24TimeBadge" class="inline-flex items-center px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-200 font-semibold text-[10px]">
+          <i class="fa-solid fa-plane text-sky-600 mr-1 text-[9px]"></i>LIVE: --:--
+        </span>
+        <div id="loadingStatus" class="text-sky-700 font-semibold flex items-center">
+          <i class="fa-solid fa-circle-notch fa-spin mr-1"></i><span class="hidden sm:inline">SYNCING...</span>
+        </div>
+        <button onclick="manualTriggerRefresh()" id="manualRefreshBtn" title="Cập nhật dữ liệu ngay" class="inline-flex items-center justify-center px-2 py-0.5 rounded bg-vna-blue hover:bg-vna-dark text-white font-bold text-[10px] transition cursor-pointer shadow-2xs active:scale-95">
+          <i id="manualRefreshIcon" class="fa-solid fa-rotate sm:mr-1 text-[9px]"></i><span class="hidden sm:inline">REFRESH</span>
+        </button>
       </div>
     </div>
 
-    <!-- Tối ưu chiều cao cuộn bảng vừa vặn màn hình điện thoại -->
+    <!-- Tối ưu chiều cao cuộn bảng vừa vặn màn hình điện thoại (dvh) & PC -->
     <div class="bg-white rounded-lg sm:rounded-2xl shadow-sm border border-slate-300 overflow-hidden">
-      <div class="overflow-x-auto overflow-y-auto max-h-[calc(100vh-165px)] sm:max-h-[calc(100vh-125px)] custom-table-scroll">
+      <div class="overflow-x-auto overflow-y-auto max-h-[calc(100dvh-172px)] sm:max-h-[calc(100dvh-130px)] custom-table-scroll">
         <table class="w-full text-left border-collapse">
           <thead id="flightsTableHead"></thead>
           <tbody id="flightsTableBody" class="text-xs"></tbody>
@@ -409,10 +423,51 @@
     let _u7 = null, _u8 = null, _delta1 = {}, _delta2 = {};
 
     let sysLockState = { running: false, started_ms: 0, finished_ms: 0, updated_ms: 0 };
+    let fr24LockState = { running: false, started_ms: 0, finished_ms: 0, updated_ms: 0 };
     let localTriggerCooldownUntil = 0;
+    let localFr24CooldownUntil = 0;
+    let isInitialFbLoading = true;
+
+    function _fmtHHMM(ms) {
+      if (!ms || ms <= 0) return '--:--';
+      const d = new Date(ms);
+      return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    }
+
+    function _updateSyncBadgesUI() {
+      const nowMs = Date.now();
+      const viagsRunning = sysLockState.running && (nowMs - (sysLockState.started_ms || 0) < 300000);
+      const fr24Running = fr24LockState.running && (nowMs - (fr24LockState.started_ms || 0) < 120000);
+
+      const vTime = _fmtHHMM(sysLockState.finished_ms || sysLockState.updated_ms);
+      const fTime = _fmtHHMM(fr24LockState.finished_ms || fr24LockState.updated_ms);
+
+      const vDesk = document.getElementById('syncTimeBadge');
+      const vMob = document.getElementById('syncTimeBadgeMob');
+      const fEl = document.getElementById('fr24TimeBadge');
+      const loadEl = document.getElementById('loadingStatus');
+
+      if (vDesk) vDesk.innerHTML = `<i class="fa-regular fa-clock text-vna-blue mr-1"></i>VIAGS: ${vTime}`;
+      if (vMob) vMob.innerText = vTime;
+      if (fEl) fEl.innerHTML = `<i class="fa-solid fa-plane text-sky-600 mr-1 text-[9px]"></i>LIVE: ${fTime}`;
+
+      if (loadEl) {
+        if (isInitialFbLoading || viagsRunning || fr24Running) {
+          loadEl.classList.remove('hidden');
+        } else {
+          loadEl.classList.add('hidden');
+        }
+      }
+    }
 
     onValue(ref(_db, 'system_lock'), (snap) => {
       sysLockState = snap.val() || { running: false, started_ms: 0, finished_ms: 0, updated_ms: 0 };
+      _updateSyncBadgesUI();
+    }, () => {});
+
+    onValue(ref(_db, 'system_lock_fr24'), (snap) => {
+      fr24LockState = snap.val() || { running: false, started_ms: 0, finished_ms: 0, updated_ms: 0 };
+      _updateSyncBadgesUI();
     }, () => {});
 
     const datePicker = document.getElementById('datePicker');
@@ -420,6 +475,11 @@
     const now = new Date();
     const todayStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
     
+    const prevVisitDay = localStorage.getItem('vna_visit_calendar_day');
+    if (prevVisitDay !== todayStr) {
+      localStorage.setItem('vna_visit_calendar_day', todayStr);
+      localStorage.setItem('vna_selected_date', todayStr);
+    }
     const rememberedDate = localStorage.getItem('vna_selected_date') || todayStr;
     datePicker.value = rememberedDate;
     searchInput.value = rememberedSearch;
@@ -463,13 +523,14 @@
       if (_u5) _u5(); if (_u6) _u6();
       if (_u7) _u7(); if (_u8) _u8();
 
-      document.getElementById('loadingStatus').classList.remove('hidden');
+      isInitialFbLoading = true;
+      _updateSyncBadgesUI();
 
       _u1 = onValue(ref(_db, `${_0xcfg.n1}/${selectedDate}`), (s1) => {
         const v1 = s1.val();
         _d1 = (v1 && Array.isArray(v1.flights)) ? v1.flights : [];
         combineAndRender();
-      }, () => { document.getElementById('loadingStatus').classList.add('hidden'); });
+      }, () => { isInitialFbLoading = false; _updateSyncBadgesUI(); });
 
       _u2 = onValue(ref(_db, `${_0xcfg.n1}/${nextDateStr}`), (s2) => {
         const v2 = s2.val();
@@ -510,7 +571,8 @@
 
     function combineAndRender() {
       rawFlights = [..._d1, ..._d2];
-      document.getElementById('loadingStatus').classList.add('hidden');
+      isInitialFbLoading = false;
+      _updateSyncBadgesUI();
       if (needsInitialCenter && rawFlights.length > 0) {
         needsInitialCenter = false;
         renderFlights(true);
@@ -518,7 +580,6 @@
         renderFlights(false);
       }
     }
-
     function _inWindow(flightObj) {
       const fDate = flightObj.date;
       const staStr = flightObj.scheduled;
@@ -900,22 +961,50 @@
 
     async function _smartHeartbeatCheck() {
       const nowMs = Date.now();
-      if (nowMs < localTriggerCooldownUntil) return;
+      _updateSyncBadgesUI();
 
-      if (sysLockState.running && (nowMs - (sysLockState.started_ms || 0) < 240000)) {
-        return;
+      // 1. Nhịp cập nhật VIAGS (mỗi 90 giây khi không có job chạy)
+      const viagsRunning = sysLockState.running && (nowMs - (sysLockState.started_ms || 0) < 300000);
+      const lastViagsMs = Math.max(sysLockState.finished_ms || 0, sysLockState.started_ms || 0);
+      if (!viagsRunning && nowMs >= localTriggerCooldownUntil && (nowMs - lastViagsMs >= 90000)) {
+        localTriggerCooldownUntil = nowMs + 90000;
+        fetch('/api/refresh-status', { method: 'POST' }).catch(() => {});
       }
 
-      const lastActivityMs = Math.max(sysLockState.finished_ms || 0, sysLockState.started_ms || 0);
-      if (nowMs - lastActivityMs >= 90000) {
-        localTriggerCooldownUntil = nowMs + 90000;
-        try {
-          await fetch('/api/refresh-status', { method: 'POST' });
-        } catch (e) {}
+      // 2. Nhịp cập nhật Flightradar24 siêu tốc (mỗi 60 giây khi không có job chạy)
+      const fr24Running = fr24LockState.running && (nowMs - (fr24LockState.started_ms || 0) < 120000);
+      const lastFr24Ms = Math.max(fr24LockState.finished_ms || 0, fr24LockState.started_ms || 0);
+      if (!fr24Running && nowMs >= localFr24CooldownUntil && (nowMs - lastFr24Ms >= 60000)) {
+        localFr24CooldownUntil = nowMs + 60000;
+        fetch('/api/refresh-fr24', { method: 'POST' }).catch(() => {});
       }
     }
 
+    window.manualTriggerRefresh = async () => {
+      const btn = document.getElementById('manualRefreshBtn');
+      const icon = document.getElementById('manualRefreshIcon');
+      if (btn) btn.disabled = true;
+      if (icon) icon.classList.add('fa-spin');
+
+      const nowMs = Date.now();
+      localTriggerCooldownUntil = nowMs + 60000;
+      localFr24CooldownUntil = nowMs + 45000;
+
+      try {
+        await Promise.allSettled([
+          fetch('/api/refresh-status', { method: 'POST' }),
+          fetch('/api/refresh-fr24', { method: 'POST' })
+        ]);
+      } finally {
+        setTimeout(() => {
+          if (icon) icon.classList.remove('fa-spin');
+          if (btn) btn.disabled = false;
+        }, 1500);
+      }
+    };
+
     setInterval(_smartHeartbeatCheck, 10000);
+    setInterval(() => { if (rawFlights.length > 0) renderFlights(false); }, 60000);
     setTimeout(_smartHeartbeatCheck, 3500);
 
     updateButtonUI();
