@@ -873,35 +873,49 @@ async def _main():
             page = await ctx.new_page()
 
             gateways = [_CFG["src_url"], _CFG["src_url_vn"]]
-            nav_ok = False
+            working_gw = None
             for gw in gateways:
                 for try_i in range(2):
                     try:
                         await page.goto(gw, wait_until="commit", timeout=25000)
                         await page.wait_for_selector(f"#{_CFG['s_orig']}", state="attached", timeout=20000)
-                        nav_ok = True
+                        working_gw = gw
                         print(f"[SYS-CORE] Connected successfully to VIAGS portal.")
                         break
                     except Exception as ex:
                         print(f"[SYS-CORE] Gateway try {try_i+1} fail: {type(ex).__name__}")
                         await asyncio.sleep(2.0)
-                if nav_ok:
+                if working_gw:
                     break
 
-            if not nav_ok:
+            if not working_gw:
                 print("[SYS-CORE] Err: VIAGS server is blocking international IP or offline.")
                 await ctx.close()
                 await br.close()
                 _set_system_lock(False, mode)
                 return
 
+            first_visit = True
             for cd in s_dates:
-                await _set_viags_date(page, _CFG["s_dt"], cd)
-
                 cls = _0x18(cd) if cd <= t_str else {}
                 rmap = {}
 
                 for sc in secs:
+                    if not first_visit:
+                        reloaded = False
+                        for _ in range(2):
+                            try:
+                                await page.goto(working_gw, wait_until="commit", timeout=25000)
+                                await page.wait_for_selector(f"#{_CFG['s_orig']}", state="attached", timeout=20000)
+                                reloaded = True
+                                break
+                            except Exception:
+                                await asyncio.sleep(1.5)
+                        if not reloaded:
+                            continue
+                    first_visit = False
+
+                    await _set_viags_date(page, _CFG["s_dt"], cd)
                     fl_list = await _scrape_section_on_page(page, cd, sc, t_str, n_vn, tz, is_st, cls)
                     if fl_list:
                         rmap[(sc["dt"], sc["ft"])] = fl_list
