@@ -528,18 +528,64 @@ def _0x22(t_dates, n_vn):
             eref.update(batch_etas)
         print(f"[SYS-CORE] Vector node [{d}] synced: {len(batch_etas)} active.")
 
-async def _0x23(page, sel_id, val):
+async def _0x23(page, sel_id, val, force=False):
     sel = f"#{sel_id}"
     await page.wait_for_selector(sel, state="attached", timeout=20000)
+    if not force:
+        try:
+            cur_val = await page.eval_on_selector(sel, "el => el.value")
+            if str(cur_val) == str(val):
+                return False
+        except Exception:
+            pass
     try:
-        async with page.expect_response(lambda r: "flight-schedules" in r.url and r.request.method == "POST", timeout=12000):
+        async with page.expect_response(lambda r: ("flight-schedules" in r.url or "lich-bay" in r.url) and r.request.method == "POST", timeout=15000):
             await page.select_option(sel, value=val)
         await asyncio.sleep(0.8)
     except Exception:
-        await asyncio.sleep(1.0)
+        await asyncio.sleep(1.2)
+    return True
+
+async def _set_viags_date(page, dt_id, target_date):
+    sel = f"#{dt_id}"
+    await page.wait_for_selector(sel, state="attached", timeout=20000)
+    cur_dt = await page.eval_on_selector(sel, "el => (el.value || '').trim()")
+    fmt_dt = target_date
+    if "/" in cur_dt:
+        y, m, d = target_date.split("-")
+        fmt_dt = f"{d}/{m}/{y}"
+    if cur_dt == fmt_dt:
+        return False
+    try:
+        async with page.expect_response(lambda r: ("flight-schedules" in r.url or "lich-bay" in r.url) and r.request.method == "POST", timeout=12000):
+            await page.evaluate("""({sel, td}) => {
+                const inp = document.querySelector(sel);
+                if (inp) {
+                    inp.value = td;
+                    inp.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            }""", {"sel": sel, "td": fmt_dt})
+        await asyncio.sleep(0.8)
+    except Exception:
+        await asyncio.sleep(1.2)
+    return True
+
+async def _get_tbl_stats(page):
+    return await page.evaluate("""() => {
+        const tbl = document.querySelector('.c-table1 table') || document.querySelector('table');
+        if (!tbl) return { count: 0, last_t: '' };
+        const rows = tbl.querySelectorAll('tbody tr');
+        const cnt = rows.length;
+        let last_t = '';
+        if (cnt > 0) {
+            const td = rows[cnt - 1].querySelector('td');
+            last_t = td ? td.innerText.trim() : '';
+        }
+        return { count: cnt, last_t };
+    }""")
 
 async def _scrape_section_on_page(page, c_date, sec, t_str, n_vn, tz, is_st, cur_ls):
-    s_o, s_s, s_t, s_d = _CFG["s_orig"], _CFG["s_stn"], _CFG["s_trp"], _CFG["s_dt"]
+    s_o, s_s, s_t = _CFG["s_orig"], _CFG["s_stn"], _CFG["s_trp"]
     tm_str = (n_vn + timedelta(days=1)).strftime("%Y-%m-%d")
 
     stop_hhmm = "23:59"
@@ -551,39 +597,52 @@ async def _scrape_section_on_page(page, c_date, sec, t_str, n_vn, tz, is_st, cur
             if stop_dt.strftime("%Y-%m-%d") == t_str:
                 stop_hhmm = stop_dt.strftime("%H:%M")
 
-    # Chọn Station và Trip
+    # Chỉ chọn các bộ lọc khi giá trị thay đổi để tránh treo timeout
     await _0x23(page, s_o, "SGN")
-    if sec["s"] != "DOM":
-        await _0x23(page, s_s, sec["s"])
-    else:
-        await _0x23(page, s_s, "DOM")
+    await _0x23(page, s_s, sec["s"])
+    await _0x23(page, s_t, sec["t"])
 
-    if sec["t"] != "D":
-        await _0x23(page, s_t, sec["t"])
-    else:
-        await _0x23(page, s_t, "D")
+    # Xác minh chắc chắn dropdown và tiêu đề bảng đã khớp đúng chiều (DEP/ARR)
+    for _ in range(3):
+        state = await page.evaluate("""({so, ss, st}) => {
+            const vo = document.querySelector('#' + so)?.value || '';
+            const vs = document.querySelector('#' + ss)?.value || '';
+            const vt = document.querySelector('#' + st)?.value || '';
+            const tbl = document.querySelector('.c-table1 table') || document.querySelector('table');
+            const ths = tbl ? Array.from(tbl.querySelectorAll('thead tr th')) : [];
+            const headerText = ths.map(th => th.innerText.trim().toLowerCase()).join(' ');
+            return { vo, vs, vt, headerText };
+        }""", {"so": s_o, "ss": s_s, "st": s_t})
 
-    for _ in range(2):
-        header_text = await page.evaluate("""() => {
-            const ths = Array.from(document.querySelectorAll('.c-table1 table thead tr th, table thead tr th'));
-            return ths.map(th => th.innerText.trim().toLowerCase()).join(' ');
-        }""")
-        if sec["dt"] == "Arrival" and "destination" in header_text and "from" not in header_text:
-            await _0x23(page, s_t, "A")
-        elif sec["dt"] == "Departure" and "from" in header_text and "destination" not in header_text:
-            await _0x23(page, s_t, "D")
-        else:
+        need_retry = False
+        if state["vo"] != "SGN":
+            await _0x23(page, s_o, "SGN", force=True)
+            need_retry = True
+        if state["vs"] != sec["s"]:
+            await _0x23(page, s_s, sec["s"], force=True)
+            need_retry = True
+        if state["vt"] != sec["t"]:
+            await _0x23(page, s_t, sec["t"], force=True)
+            need_retry = True
+
+        ht = state["headerText"]
+        if sec["dt"] == "Arrival" and "destination" in ht and "from" not in ht:
+            await _0x23(page, s_t, "A", force=True)
+            need_retry = True
+        elif sec["dt"] == "Departure" and "from" in ht and "destination" not in ht:
+            await _0x23(page, s_t, "D", force=True)
+            need_retry = True
+
+        if not need_retry:
             break
+        await asyncio.sleep(0.5)
 
     lc = 0
+    stalled_cnt = 0
     while True:
+        stats = await _get_tbl_stats(page)
+        last_t = stats.get("last_t", "")
         if is_st and stop_hhmm != "23:59":
-            last_t = await page.evaluate("""() => {
-                const rows = document.querySelectorAll('.c-table1 table tbody tr, table tbody tr');
-                if (!rows || rows.length === 0) return '';
-                const td = rows[rows.length - 1].querySelector('td');
-                return td ? td.innerText.trim() : '';
-            }""")
             if re.match(r"^\d{2}:\d{2}$", last_t):
                 if c_date == tm_str and last_t >= "03:30":
                     break
@@ -597,24 +656,36 @@ async def _scrape_section_on_page(page, c_date, sec, t_str, n_vn, tz, is_st, cur
         if await btn.count() > 0 and await btn.first.is_visible():
             lc += 1
             try:
-                prc = await page.locator(".c-table1 table tbody tr, table tbody tr").count()
+                prc = stats.get("count", 0)
                 await btn.first.scroll_into_view_if_needed()
-                await btn.first.click(timeout=2500)
-                for _ in range(12):
-                    await asyncio.sleep(0.2)
-                    if await page.locator(".c-table1 table tbody tr, table tbody tr").count() > prc:
+                await btn.first.click(timeout=3000)
+                loaded_more = False
+                for _ in range(35):
+                    await asyncio.sleep(0.25)
+                    new_stats = await _get_tbl_stats(page)
+                    if new_stats.get("count", 0) > prc:
+                        loaded_more = True
+                        await asyncio.sleep(0.25)
                         break
+                if not loaded_more:
+                    stalled_cnt += 1
+                    if stalled_cnt >= 2:
+                        break
+                else:
+                    stalled_cnt = 0
             except Exception:
                 break
-            if lc >= 20:
+            if lc >= 35:
                 break
         else:
             break
 
     tdata = await page.evaluate("""() => {
-        const ths = Array.from(document.querySelectorAll('.c-table1 table thead tr th, table thead tr th'));
-        const headers = ths.map(th => th.innerText.trim().toLowerCase());
-        const trs = Array.from(document.querySelectorAll('.c-table1 table tbody tr, table tbody tr'));
+        const tbl = document.querySelector('.c-table1 table') || document.querySelector('table');
+        if (!tbl) return { headers: [], rows: [] };
+        const ths = Array.from(tbl.querySelectorAll('thead tr th'));
+        const headers = ths.map(th => th.innerText.trim().toLowerCase().replace(/\\s+/g, ' '));
+        const trs = Array.from(tbl.querySelectorAll('tbody tr'));
         const rows = trs.map(tr => Array.from(tr.querySelectorAll('td')).map(td => td.innerText.trim()));
         return { headers, rows };
     }""")
@@ -629,8 +700,8 @@ async def _scrape_section_on_page(page, c_date, sec, t_str, n_vn, tz, is_st, cur
         if not tds or len(tds) < 5: continue
         cmap = { (hdrs[i] if i < len(hdrs) else f"c_{i}"): v for i, v in enumerate(tds) }
         rtxt = " ".join(cmap.values()).upper()
-        fno = cmap.get("flights", "").replace(" ", "").upper()
-        aln = cmap.get("airlines", "")
+        fno = (cmap.get("flights") or cmap.get("flight") or cmap.get("chuyến bay") or "").replace(" ", "").upper()
+        aln = (cmap.get("airlines") or cmap.get("airline") or cmap.get("hãng") or "")
         iv = fno.startswith("VN") or "VIETNAM AIRLINES" in aln.upper() or "VIETNAM AIRLINES" in rtxt
         if not iv:
             mvn = re.search(r'\b(VN\s*\d{2,4})\b', rtxt)
@@ -638,18 +709,23 @@ async def _scrape_section_on_page(page, c_date, sec, t_str, n_vn, tz, is_st, cur
                 iv = True
                 fno = mvn.group(1).replace(" ", "")
         if iv and fno:
-            rt = (cmap.get("destination", "") if sec["dt"] == "Departure" else cmap.get("from", "")).strip()
+            if sec["dt"] == "Departure":
+                rt = (cmap.get("destination") or cmap.get("to") or cmap.get("nơi đến") or "").strip()
+            else:
+                rt = (cmap.get("from") or cmap.get("origin") or cmap.get("nơi đi") or "").strip()
             if not rt:
                 continue
-            gt = (cmap.get("gate", "--") if sec["dt"] == "Departure" else "--") or "--"
-            bt = (cmap.get("baggage belts", cmap.get("belt", "--")) if sec["dt"] == "Arrival" else "--") or "--"
-            rm = cmap.get("remarks", "Normal").strip() or "Normal"
+
+            gt = (cmap.get("gate") or cmap.get("cửa") or "--") if sec["dt"] == "Departure" else "--"
+            gt = gt or "--"
+            bt = (cmap.get("baggage belts") or cmap.get("belt") or cmap.get("baggage") or cmap.get("băng chuyền") or "--") if sec["dt"] == "Arrival" else "--"
+            bt = bt or "--"
+            rm = (cmap.get("remarks") or cmap.get("status") or cmap.get("ghi chú") or "Normal").strip() or "Normal"
             if not _is_valid_dir_remark(rm, sec["dt"]):
                 continue
 
-            du = sec["dt"].upper()
-            sc = cmap.get("scheduled", "--:--")
-            est_t = cmap.get("estimated", sc)
+            sc = (cmap.get("scheduled") or cmap.get("sta") or cmap.get("std") or "--:--").strip()
+            est_t = (cmap.get("estimated") or cmap.get("eta") or cmap.get("etd") or sc).strip()
 
             instant_live_push[fno] = rm
 
@@ -675,6 +751,9 @@ async def _scrape_section_on_page(page, c_date, sec, t_str, n_vn, tz, is_st, cur
                 "direction": sec["dt"],
                 "airport": "SGN"
             })
+
+    if len(s_fl) == 0 and len(rows) > 0:
+        print(f"[SYS-CORE][DIAG] {c_date} | {sec['ft']}-{sec['dt']}: rows={len(rows)}, hdrs={hdrs}, sample={rows[0]}")
 
     if instant_live_push:
         try:
@@ -706,15 +785,19 @@ async def _main():
     t_dates = [y_str, t_str, tm_str, da_str] if is_overnight_shift else [t_str, tm_str, da_str]
     raw_mode = os.environ.get("SCRAPE_MODE", "auto_offline")
 
-    # TỰ ĐỘNG BẢO ĐẢM KHO: NẾU THIẾU NGÀY MAI HOẶC NGÀY MỐT -> TỰ ĐỘNG CHUYỂN FULL 3 NGÀY
+    # TỰ ĐỘNG BẢO ĐẢM KHO: NẾU THIẾU NGÀY HÔM NAY, NGÀY MAI HOẶC NGÀY MỐT -> TỰ CHUYỂN FULL 3 NGÀY
+    today_fl = _0x17(t_str)
+    today_dep_cnt = sum(1 for x in today_fl if x.get("direction") == "Departure")
+    today_arr_cnt = sum(1 for x in today_fl if x.get("direction") == "Arrival")
+    missing_today_data = (today_dep_cnt < 15) or (today_arr_cnt < 15)
     missing_future_data = (len(_0x17(tm_str)) == 0) or (len(_0x17(da_str)) == 0)
 
     if raw_mode == "auto_offline":
-        mode = "scheduled_auto" if (_should_run_full_3days() or missing_future_data) else "status_only"
+        mode = "scheduled_auto" if (_should_run_full_3days() or missing_future_data or missing_today_data) else "status_only"
     else:
         mode = raw_mode
 
-    if mode == "status_only" and missing_future_data:
+    if mode == "status_only" and (missing_future_data or missing_today_data):
         mode = "scheduled_auto"
 
     _set_system_lock(True, mode)
@@ -770,17 +853,15 @@ async def _main():
                 timezone_id="Asia/Ho_Chi_Minh",
                 ignore_https_errors=True
             )
-            # Xóa sạch cờ navigator.webdriver (Tường lửa VIAGS không nhận ra đây là bot)
             await ctx.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
             page = await ctx.new_page()
 
-            # Thử kết nối cổng chính và cổng phụ
             gateways = [_CFG["src_url"], _CFG["src_url_vn"]]
             nav_ok = False
             for gw in gateways:
                 for try_i in range(2):
                     try:
-                        resp = await page.goto(gw, wait_until="commit", timeout=25000)
+                        await page.goto(gw, wait_until="commit", timeout=25000)
                         await page.wait_for_selector(f"#{_CFG['s_orig']}", state="attached", timeout=20000)
                         nav_ok = True
                         print(f"[SYS-CORE] Connected successfully to VIAGS portal.")
@@ -799,15 +880,7 @@ async def _main():
                 return
 
             for cd in s_dates:
-                # Đổi ngày
-                await page.evaluate(f"""(td) => {{
-                    const inp = document.querySelector('#{_CFG["s_dt"]}');
-                    if (inp && inp.value !== td) {{
-                        inp.value = td;
-                        inp.dispatchEvent(new Event('change', {{ bubbles: true }}));
-                    }}
-                }}""", cd)
-                await asyncio.sleep(0.3)
+                await _set_viags_date(page, _CFG["s_dt"], cd)
 
                 cls = _0x18(cd) if cd <= t_str else {}
                 rmap = {}
