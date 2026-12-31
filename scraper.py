@@ -519,8 +519,8 @@ def _0x22(t_dates, n_vn):
                         batch_etas[fn] = ev
                 else:
                     diff_h = (f_dt - n_vn).total_seconds() / 3600.0
-                    max_deep_h = 3.5 if (f.get("flight_type") or "Domestic").upper() == "DOMESTIC" else 10.0
-                    if -2.5 <= diff_h <= max_deep_h:
+                    max_deep_h = 2.5 if (f.get("flight_type") or "Domestic").upper() == "DOMESTIC" else 5.0
+                    if -1.5 <= diff_h <= max_deep_h:
                         to_probe[fn] = (sta, f_dt)
 
         if to_probe:
@@ -808,7 +808,7 @@ async def _main():
     da_str = (n_vn + timedelta(days=2)).strftime("%Y-%m-%d")
 
     is_overnight_shift = (n_vn.hour < 4)
-    is_evening_shift = (n_vn.hour >= 16)
+    is_late_evening = (n_vn.hour >= 22) or (n_vn.hour == 21 and n_vn.minute >= 30)
     
     t_dates = [y_str, t_str, tm_str, da_str] if is_overnight_shift else [t_str, tm_str, da_str]
     raw_mode = os.environ.get("SCRAPE_MODE", "auto_offline")
@@ -843,13 +843,15 @@ async def _main():
         if mode == "fr24_only":
             _0x22(t_dates, n_vn)
             _set_system_lock(False, mode)
+            total_elapsed = round(time.time() - job_start_t, 1)
+            print(f"[SYS-CORE] Execution cycle [{mode}] completed in {total_elapsed}s.")
             return
 
         is_st = (mode == "status_only")
         if is_st:
             if is_overnight_shift:
                 s_dates = [y_str, t_str]
-            elif is_evening_shift:
+            elif is_late_evening:
                 s_dates = [t_str, tm_str]
             else:
                 s_dates = [t_str]
@@ -865,7 +867,7 @@ async def _main():
             {"s": "INT", "t": "A", "ft": "International", "dt": "Arrival"}
         ]
 
-        # BẬT CHẾ ĐỘ NGỤY TRANG (STEALTH MODE) ĐỂ VƯỢT TƯỜNG LỬA CHỐNG BOT CỦA VIAGS
+        # BẬT CHẾ ĐỘ NGỤY TRANG + CHẶN ẢNH/FONT ĐỂ TẢI VIAGS SIÊU NHANH
         async with async_playwright() as p:
             br = await p.chromium.launch(
                 headless=True,
@@ -885,6 +887,13 @@ async def _main():
             )
             await ctx.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
             page = await ctx.new_page()
+
+            async def _block_heavy_assets(route):
+                if route.request.resource_type in ("image", "media", "font"):
+                    await route.abort()
+                else:
+                    await route.continue_()
+            await page.route("**/*", _block_heavy_assets)
 
             gateways = [_CFG["src_url"], _CFG["src_url_vn"]]
             working_gw = None
@@ -940,8 +949,11 @@ async def _main():
             await ctx.close()
             await br.close()
 
-        # QUÉT FR24 LIVE
-        _0x22(s_dates + [tm_str], datetime.now(tz))
+        # CHỈ QUÉT FR24 DỰ PHÒNG NẾU LUỒNG RIÊNG FR24 CHƯA CHẠY TRONG 60s GẦN NHẤT
+        if _should_run_fr24_in_viags(60):
+            _0x22(s_dates + [tm_str], datetime.now(tz))
+        else:
+            print("[SYS-CORE] Skipped inline FR24 (freshly synced by dedicated worker).")
 
         if mode == "scheduled_auto":
             _0x21(n_vn)
