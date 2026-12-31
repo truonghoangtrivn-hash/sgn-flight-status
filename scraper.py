@@ -114,7 +114,8 @@ def _set_system_lock(is_running, mode_str, is_full_done=False):
             payload["finished_ms"] = now_ms
         if is_full_done:
             payload["last_full_ms"] = now_ms
-        db.reference("system_lock").update(payload)
+        lock_node = "system_lock_fr24" if mode_str == "fr24_only" else "system_lock"
+        db.reference(lock_node).update(payload)
     except Exception:
         pass
 
@@ -125,7 +126,20 @@ def _should_run_full_3days():
             return True
         last_full = int(lk.get("last_full_ms") or 0)
         now_ms = int(time.time() * 1000)
-        return (now_ms - last_full) >= 1150000
+        return (now_ms - last_full) >= 2700000
+    except Exception:
+        return True
+
+def _should_run_fr24_in_viags(max_age_sec=60):
+    try:
+        lk = db.reference("system_lock_fr24").get()
+        if not isinstance(lk, dict):
+            return True
+        now_ms = int(time.time() * 1000)
+        if lk.get("running") and (now_ms - int(lk.get("started_ms") or 0) < 120000):
+            return False
+        last_fin = int(lk.get("finished_ms") or 0)
+        return (now_ms - last_fin) >= (max_age_sec * 1000)
     except Exception:
         return True
 
